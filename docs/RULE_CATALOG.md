@@ -289,6 +289,86 @@ Rule представляет собой минимальную независи
 
 ---
 
+# Шаблон правила
+
+Все правила каталога оформляются по единому шаблону.
+
+## Rule Template
+
+### Rule ID
+
+Уникальный идентификатор.
+
+### Name
+
+Краткое название правила.
+
+### Category
+
+Категория качества.
+
+### Rule Group
+
+Группа внутри категории.
+
+### Severity
+
+- Critical
+- High
+- Medium
+- Low
+- Info
+
+### Description
+
+Что проверяется.
+
+### Rationale
+
+Почему правило важно.
+
+### Detection Logic
+
+Общий принцип обнаружения нарушения.
+
+### Recommendation
+
+Как исправить нарушение.
+
+### Examples
+
+#### Good
+
+Пример корректного требования.
+
+#### Bad
+
+Пример некорректного требования.
+
+### References
+
+Связанные стандарты, методологии или внутренние документы.
+
+### Introduced In
+
+Версия Knowledge Base.
+
+---
+
+# Первые правила MVP
+
+Для первой версии AI Auditor реализуются базовые правила по каждой категории качества.
+
+| Rule ID | Category | Rule Group | Name |
+|----------|----------|------------|------|
+| CLR-001 | Clarity | Ambiguity | Неоднозначные формулировки |
+| CMP-001 | Completeness | Mandatory Information | Отсутствие обязательной информации |
+| CNS-001 | Consistency | Internal Consistency | Внутренние противоречия |
+| TST-001 | Testability | Measurability | Непроверяемые требования |
+| TRC-001 | Traceability | References | Отсутствие трассировки |
+| FEA-001 | Feasibility | Technical Feasibility | Нереализуемые требования |
+| STR-001 | Structure | Formatting | Нарушение структуры требования |
+
 # Каталог правил MVP
 
 Ниже приведены базовые правила, входящие в первую версию AI Auditor.
