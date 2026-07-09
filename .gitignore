@@ -79,3 +79,12 @@ build/
 
 # IntelliJ
 *.iml
+# Build
+dist/
+python_backend/dist/
+
+# Databases
+python_backend/*.db
+
+# Executables
+*.exe
