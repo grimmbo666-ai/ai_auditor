@@ -86,7 +86,60 @@ AI Auditor MVP включает только функции, необходим�
 
 # 5. Что НЕ входит в MVP
 
----
+Следующие возможности являются частью стратегии развития AI Auditor, но сознательно исключены из первой версии продукта.
+
+### Интеграции
+
+- Jira
+- Confluence
+- Azure DevOps
+- GitHub
+- GitLab
+- TestRail
+- Qase
+- Slack
+- Microsoft Teams
+
+### Модели и диаграммы
+
+- BPMN
+- UML
+- C4 Model
+- ERD
+- OpenAPI / Swagger
+
+### Enterprise
+
+- SSO
+- RBAC
+- Audit Log
+- On-premise
+- Cluster Mode
+- Compliance (ISO, SOC2, GDPR)
+
+### AI
+
+- Собственная ML-модель прогнозирования рисков
+- Семантический поиск
+- Обучение на корпоративной базе знаний
+- Автоматическое дополнение требований
+
+### Интерфейсы
+
+- Desktop-приложение
+- Mobile-приложение
+- VS Code Extension
+- CLI
+
+### Экосистема
+
+- Marketplace
+- Plugin SDK
+- Public API
+- Community Edition
+- Partner Program
+
+Все перечисленные возможности рассматриваются как развитие продукта после успешного запуска MVP и получения обратной связи от первых пользователей.
 
 # 6. Критерии готовности MVP
 
