@@ -152,3 +152,96 @@ Audit
 Knowledge Base
 
 └── Rule
+
+---
+
+# Атрибуты сущностей
+
+Ниже приведён минимальный обязательный набор атрибутов основных сущностей.
+
+## Project
+
+- ID
+- Name
+- Description
+- Created At
+- Updated At
+
+## Document
+
+- ID
+- Project ID
+- Name
+- Source
+- Language
+- Version
+
+## Requirement
+
+- ID
+- Document ID
+- Identifier
+- Text
+- Type
+- Status
+
+## Rule
+
+- ID
+- Code
+- Name
+- Category
+- Severity
+- Description
+
+## Finding
+
+- ID
+- Requirement ID
+- Rule ID
+- Severity
+- Message
+- Recommendation
+
+## Audit
+
+- ID
+- Project ID
+- Methodology Version
+- Started At
+- Finished At
+- AQI
+
+## Artifact
+
+- ID
+- Audit ID
+- Type
+- Format
+- Location
+
+## Category
+
+- ID
+- Code
+- Name
+- Description
+
+## Methodology
+
+- Version
+- Release Date
+- Status
+
+## Knowledge Base
+
+- Version
+- Source
+- Updated At
+
+## Принципы определения атрибутов
+
+- Атрибуты описывают предметную область, а не особенности хранения данных.
+- Каждая сущность содержит только собственные атрибуты.
+- Производные значения не должны храниться, если могут быть вычислены.
+- Состав атрибутов может расширяться без нарушения обратной совместимости модели.
