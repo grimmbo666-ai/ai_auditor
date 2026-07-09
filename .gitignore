@@ -1,0 +1,81 @@
+# ==========================
+# Python
+# ==========================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.db
+*.sqlite
+*.sqlite3
+
+venv/
+.venv/
+env/
+
+# ==========================
+# Flutter / Dart
+# ==========================
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub/
+build/
+
+# Generated
+**/generated_plugin_registrant.*
+**/generated_plugins.cmake
+
+# ==========================
+# IDE
+# ==========================
+.vscode/
+.idea/
+
+# ==========================
+# Logs
+# ==========================
+*.log
+
+# ==========================
+# Environment
+# ==========================
+.env
+
+# ==========================
+# Backup
+# ==========================
+*.backup
+*.bak
+
+# ==========================
+# Reports
+# ==========================
+*.pdf
+
+# ==========================
+# OS
+# ==========================
+Thumbs.db
+.DS_Store
+# Build artifacts
+dist/
+build/
+
+# Flutter cache
+.dart_tool/
+
+# Dart packages
+.packages
+.pub-cache/
+
+# Flutter plugin files
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Project metadata
+.metadata
+
+# IntelliJ
+*.iml
