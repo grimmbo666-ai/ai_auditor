@@ -13,6 +13,9 @@ if (-not (Test-Path $VenvPython)) {
 Write-Host "Building AI Auditor desktop executable..." -ForegroundColor Cyan
 & $VenvPython -m pip install --upgrade pyinstaller
 & $VenvPython -m PyInstaller --clean --noconfirm --distpath "$ProjectRoot\dist" --workpath "$ProjectRoot\build\pyinstaller" $SpecFile
+if ($LASTEXITCODE -ne 0) {
+    throw "PyInstaller failed with exit code $LASTEXITCODE. Close running AI Auditor.exe instances and try again."
+}
 
 $ExePath = Join-Path $ProjectRoot "dist\AI Auditor.exe"
 if (-not (Test-Path $ExePath)) {
