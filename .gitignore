@@ -86,5 +86,8 @@ python_backend/dist/
 # Databases
 python_backend/*.db
 
+# Runtime uploads
+python_backend/uploads/
+
 # Executables
 *.exe

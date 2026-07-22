@@ -8,6 +8,8 @@ import os
 import sqlite3
 from pathlib import Path
 import json
+import io
+from typing import Dict, List
 
 from auditor.parser import DocumentParser
 from auditor.analyzer import AIAnalyzer
@@ -17,15 +19,13 @@ from auditor.report_generator import PDFReportGenerator
 from auditor.templates_manager import templates_manager
 from auditor.fixed_doc_generator import SmartFixedDocumentGenerator
 
-from endpoints.full_analysis import router
-
-
+BASE_DIR = Path(__file__).resolve().parent
 
 
 app = FastAPI(title="AI Auditor API", version="1.0.0")
 
 # Монтируем статику
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 
 app.add_middleware(
@@ -36,7 +36,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-DB_PATH = r"C:\ai_auditor\python_backend\auditor_history.db"
+DB_PATH = BASE_DIR / "auditor_history.db"
 
 def init_db():
     conn = sqlite3.connect(DB_PATH)
@@ -481,54 +481,82 @@ async def get_templates():
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/templates/{template_id}/use")
-
-@app.post("/api/analysis/full_from_file")
-async def full_analysis_from_file(file: UploadFile = File(...)):
-    print("[ANALYSIS] File:", file.filename)
+async def use_template(template_id: str):
+    print(f"[TEMPLATES] Generating template: {template_id}")
     try:
-        content = await file.read()
-        text = content.decode("utf-8", errors="ignore")
-        lines = text.split("\n")
-        requirements = []
-        req_num = 1
-        for line in lines:
-            line = line.strip()
-            if len(line) > 20:
-                requirements.append({"id": "REQ_" + str(req_num), "text": line, "section": "File"})
-                req_num += 1
-                if req_num > 10:
-                    break
-        from auditor.traceability_matrix import TraceabilityMatrix
-        from auditor.test_generator import TestGenerator
-        from auditor.risk_analyzer import RiskAnalyzer
-        return {
-            "traceability": TraceabilityMatrix().create_matrix(requirements),
-            "tests": TestGenerator().generate_tests(requirements),
-            "risks": RiskAnalyzer().analyze_risks(requirements)
-        }
+        document = templates_manager.generate_from_template(template_id)
+        return StreamingResponse(
+            io.BytesIO(document),
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f'attachment; filename="{template_id}.docx"'},
+        )
     except Exception as e:
+        print(f"[TEMPLATES] Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/analysis/full_from_file")
 async def full_analysis_from_file(file: UploadFile = File(...)):
-    print("File:", file.filename)
-    content = await file.read()
-    text = content.decode("utf-8", errors="ignore")
-    lines = text.split("\n")
-    requirements = []
-    for i, line in enumerate(lines[:10]):
-        if len(line.strip()) > 20:
-            requirements.append({"id": f"REQ_{i}", "text": line.strip(), "section": "File"})
-    from auditor.traceability_matrix import TraceabilityMatrix
-    from auditor.test_generator import TestGenerator
-    from auditor.risk_analyzer import RiskAnalyzer
-    return {"traceability": TraceabilityMatrix().create_matrix(requirements), "tests": TestGenerator().generate_tests(requirements), "risks": RiskAnalyzer().analyze_risks(requirements)}
+    print(f"[ANALYSIS] File: {file.filename}")
+    tmp_path = None
+
+    try:
+        suffix = Path(file.filename or "").suffix.lower() or ".txt"
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp.write(await file.read())
+            tmp_path = tmp.name
+
+        parser = DocumentParser()
+        doc_data = parser.parse(tmp_path)
+        text = doc_data.get("text", "")
+        paragraphs = doc_data.get("paragraphs") or [line.strip() for line in text.splitlines() if line.strip()]
+
+        requirements = []
+        for index, paragraph in enumerate(paragraphs, 1):
+            if len(paragraph) >= 20:
+                requirements.append({
+                    "id": f"REQ_{index}",
+                    "text": paragraph,
+                    "section": doc_data.get("file_name", file.filename or "File"),
+                })
+
+        from auditor.traceability_matrix import TraceabilityMatrix
+        from auditor.test_generator import TestGenerator
+        from auditor.risk_analyzer import RiskAnalyzer
+
+        traceability = TraceabilityMatrix().create_matrix(requirements)
+        tests = TestGenerator().generate_tests(requirements)
+        risks = RiskAnalyzer().analyze_risks(requirements)
+        quality = AIAnalyzer().analyze(text)
+
+        return {
+            "file_name": file.filename,
+            "requirements": requirements,
+            "traceability": traceability,
+            "tests": tests,
+            "risks": risks,
+            "audit": {
+                "quality_score": quality.get("quality_score", 0),
+                "findings": quality.get("issues", []),
+                "stats": quality.get("stats", {}),
+            },
+            "summary": {
+                "total_requirements": len(requirements),
+                "traceability_coverage": traceability.get("statistics", {}).get("coverage_percent", 0),
+                "testability_percent": tests.get("coverage", {}).get("testability_percent", 0),
+                "risk_level": risks.get("summary", {}).get("risk_level", "unknown"),
+                "quality_score": quality.get("quality_score", 0),
+            },
+        }
+    except Exception as e:
+        print(f"[ANALYSIS] Error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
 
 
 
 @app.get("/")
 async def root():
-    return FileResponse("static/index.html")
-
-
+    return FileResponse(BASE_DIR / "static" / "index.html")
 
