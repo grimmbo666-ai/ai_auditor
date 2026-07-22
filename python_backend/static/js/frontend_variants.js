@@ -1,4 +1,5 @@
 let currentResults = null;
+let sessionHistory = [];
 
 const severityLabels = {
     critical: 'Критический',
@@ -9,12 +10,69 @@ const severityLabels = {
     info: 'Инфо'
 };
 
+const priorityLabels = {
+    critical: 'Критический',
+    high: 'Высокий',
+    medium: 'Средний',
+    low: 'Низкий'
+};
+
 const riskLabels = {
     critical: 'критический',
     high: 'высокий',
     medium: 'средний',
     low: 'низкий'
 };
+
+const demoData = {
+    file_name: 'Демо ТЗ — клиентский портал.docx',
+    requirements: [
+        { id: 'REQ_1', text: 'Система должна быстро обрабатывать заявки пользователей.', section: 'Функциональные требования', type: 'functional' },
+        { id: 'REQ_2', text: 'Портал должен интегрироваться с внешним API банка и автоматически обновлять статусы платежей.', section: 'Интеграции', type: 'functional' },
+        { id: 'REQ_3', text: 'Интерфейс должен быть современным, удобным и понятным для всех пользователей.', section: 'UX', type: 'interface' },
+        { id: 'REQ_4', text: 'Система должна обрабатывать не менее 100 запросов в секунду при 500 одновременных пользователях.', section: 'Производительность', type: 'performance' }
+    ],
+    traceability: {
+        requirements: [],
+        connections: [
+            { from: 'REQ_1', to: 'REQ_4', type: 'related' },
+            { from: 'REQ_2', to: 'REQ_4', type: 'related' }
+        ],
+        coverage: 75,
+        orphans: ['REQ_3'],
+        statistics: { coverage_percent: 75 }
+    },
+    tests: {
+        tests: [
+            { id: 'TEST_REQ_2', requirement_id: 'REQ_2', title: 'Проверка интеграции с API банка', description: 'Проверить обновление статуса платежа через внешний API.', expected_result: 'Статус платежа обновляется корректно.', priority: 'high' },
+            { id: 'TEST_REQ_4', requirement_id: 'REQ_4', title: 'Нагрузочный тест портала', description: 'Проверить 100 запросов в секунду при 500 пользователях.', expected_result: 'Система выдерживает заданную нагрузку.', priority: 'critical' }
+        ],
+        coverage: { testability_percent: 50 }
+    },
+    risks: {
+        risks: [
+            { id: 'RISK_REQ_1_1', requirement_id: 'REQ_1', severity: 'medium', type: 'ambiguity', description: 'Требование содержит неопределённую формулировку', impact: 'Команда может по-разному трактовать слово “быстро”.', mitigation: 'Указать измеримый SLA: например, не более 2 секунд.' },
+            { id: 'RISK_REQ_2_1', requirement_id: 'REQ_2', severity: 'high', type: 'dependency', description: 'Есть внешняя интеграционная зависимость', impact: 'Сроки могут зависеть от доступности API банка.', mitigation: 'Зафиксировать контракт API, SLA и fallback-сценарии.' }
+        ],
+        summary: { risk_level: 'high' }
+    },
+    audit: {
+        quality_score: 6.5,
+        findings: [
+            { type: 'missing_metrics', severity: 'warning', description: 'REQ_1: нет измеримого критерия скорости', suggestion: 'Указать максимальное время обработки заявки.' },
+            { type: 'vague_term', severity: 'warning', description: 'REQ_3: субъективные термины “современный”, “удобный”', suggestion: 'Описать конкретные UX-критерии и сценарии.' }
+        ],
+        stats: { issues_count: 2 }
+    },
+    summary: {
+        total_requirements: 4,
+        traceability_coverage: 75,
+        testability_percent: 50,
+        risk_level: 'high',
+        quality_score: 6.5
+    }
+};
+demoData.traceability.requirements = demoData.requirements;
 
 function $(id) {
     return document.getElementById(id);
@@ -40,6 +98,14 @@ function getRequirements(data) {
 
 function getFindings(data) {
     return data.audit?.findings || data.issues || [];
+}
+
+function getSummary(data) {
+    return data.summary || {};
+}
+
+function getRiskLevel(data) {
+    return getSummary(data).risk_level || data.risks?.summary?.risk_level || 'low';
 }
 
 function getReadiness(summary, findings, risks) {
@@ -85,23 +151,18 @@ function buildNextActions(summary, findings, risks, tests, requirements) {
     if (criticalFindings.length) {
         actions.push(`Исправить ${criticalFindings.length} критичных или высокоприоритетных замечаний в первую очередь.`);
     }
-
     if (unclearFindings.length) {
         actions.push('Добавить измеримые критерии: сроки, проценты, объёмы, время отклика и условия приёмки.');
     }
-
     if (testability < 70) {
         actions.push('Повысить тестируемость требований: каждое ключевое требование должно иметь проверяемый ожидаемый результат.');
     }
-
     if (coverage < 70 && requirements.length > 1) {
         actions.push('Связать изолированные требования с целями, тестами или зависимыми требованиями, чтобы улучшить трассировку.');
     }
-
     if (highRisks.length) {
         actions.push(`Разобрать ${highRisks.length} высоких рисков: уточнить зависимости, сложные интеграции и спорные ограничения.`);
     }
-
     if (!tests.length && requirements.length) {
         actions.push('Переформулировать требования так, чтобы по ним можно было автоматически сформировать тест-кейсы.');
     }
@@ -172,9 +233,7 @@ async function analyzeFile(event) {
             throw new Error(await response.text());
         }
 
-        currentResults = await response.json();
-        renderResults(currentResults);
-        show('results');
+        applyAnalysis(await response.json());
     } catch (error) {
         alert(`Ошибка анализа: ${error.message}`);
         show('emptyState');
@@ -183,12 +242,33 @@ async function analyzeFile(event) {
     }
 }
 
+function runDemoAudit() {
+    hide('emptyState');
+    currentResults = typeof structuredClone === 'function' ? structuredClone(demoData) : JSON.parse(JSON.stringify(demoData));
+    applyAnalysis(currentResults);
+}
+
+function applyAnalysis(data) {
+    currentResults = normalizeAnalysis(data);
+    renderResults(currentResults);
+    addHistoryItem(currentResults);
+    show('results');
+}
+
+function normalizeAnalysis(data) {
+    const requirements = getRequirements(data);
+    if (data.traceability && !data.traceability.requirements?.length) {
+        data.traceability.requirements = requirements;
+    }
+    return data;
+}
+
 function renderResults(data) {
     const requirements = getRequirements(data);
     const tests = data.tests?.tests || [];
     const risks = data.risks?.risks || [];
     const findings = getFindings(data);
-    const summary = data.summary || {};
+    const summary = getSummary(data);
 
     setText('fileName', data.file_name || 'Документ');
     setText('totalReqs', requirements.length);
@@ -198,15 +278,19 @@ function renderResults(data) {
     setText('totalTests', tests.length);
     setText('totalRisks', risks.length);
     setText('totalFindings', findings.length);
-    setText('riskLevel', riskLabels[summary.risk_level] || riskLabels[data.risks?.summary?.risk_level] || summary.risk_level || data.risks?.summary?.risk_level || '—');
+    setText('riskLevel', riskLabels[getRiskLevel(data)] || getRiskLevel(data) || '—');
 
     renderExecutiveSummary(summary, findings, risks, tests, requirements);
     renderNextActions(summary, findings, risks, tests, requirements);
+    renderReport(data);
     renderRequirements(requirements);
     renderTests(tests);
     renderRisks(risks);
     renderFindings(findings);
+    renderImprovements(findings, requirements);
+    renderRequirementMatrix(requirements, findings, risks, tests);
     renderTraceability(data.traceability);
+    renderHistory();
 }
 
 function renderExecutiveSummary(summary, findings, risks, tests, requirements) {
@@ -224,6 +308,30 @@ function renderExecutiveSummary(summary, findings, risks, tests, requirements) {
 function renderNextActions(summary, findings, risks, tests, requirements) {
     const actions = buildNextActions(summary, findings, risks, tests, requirements);
     setHtml('nextActionsList', actions.map(action => `<li>${escapeHtml(action)}</li>`).join(''));
+}
+
+function renderReport(data) {
+    const summary = getSummary(data);
+    const requirements = getRequirements(data);
+    const findings = getFindings(data);
+    const risks = data.risks?.risks || [];
+    const tests = data.tests?.tests || [];
+    const readiness = getReadiness(summary, findings, risks);
+
+    setHtml('reportList', `
+        <article class="report-card">
+            <div class="readiness-badge ${readiness.className}">${escapeHtml(readiness.status)}</div>
+            <h3>${escapeHtml(readiness.title)}</h3>
+            <p>${escapeHtml(readiness.text)}</p>
+            <div class="report-grid">
+                <div><span>Индекс качества</span><strong>${escapeHtml(summary.quality_score ?? data.audit?.quality_score ?? '—')}</strong></div>
+                <div><span>Тестируемость</span><strong>${asPercent(summary.testability_percent ?? data.tests?.coverage?.testability_percent)}</strong></div>
+                <div><span>Покрытие</span><strong>${asPercent(summary.traceability_coverage ?? data.traceability?.coverage)}</strong></div>
+                <div><span>Риски</span><strong>${risks.length}</strong></div>
+            </div>
+            <p class="muted">Документ: ${escapeHtml(data.file_name || 'Документ')}. Требований: ${requirements.length}, замечаний: ${findings.length}, тестов: ${tests.length}.</p>
+        </article>
+    `);
 }
 
 function renderRequirements(requirements) {
@@ -253,7 +361,7 @@ function renderTests(tests) {
         <article class="result-card accent-green">
             <div class="result-card__top">
                 <strong>${escapeHtml(test.id)}</strong>
-                <span>${escapeHtml(severityLabels[test.priority] || test.priority || 'Средний')}</span>
+                <span>${escapeHtml(priorityLabels[test.priority] || test.priority || 'Средний')}</span>
             </div>
             <h4>${escapeHtml(test.title)}</h4>
             <p>${escapeHtml(test.description)}</p>
@@ -291,12 +399,86 @@ function renderFindings(findings) {
         <article class="result-card severity-${escapeHtml(finding.severity || 'info')}">
             <div class="result-card__top">
                 <strong>${escapeHtml(finding.type || 'Замечание')}</strong>
-                <span>${escapeHtml(severityLabels[finding.severity] || finding.severity || 'info')}</span>
+                <span>${escapeHtml(severityLabels[finding.severity] || finding.severity || 'Инфо')}</span>
             </div>
             <p>${escapeHtml(finding.description)}</p>
             <small>${escapeHtml(finding.suggestion || finding.recommendation || '')}</small>
         </article>
     `).join(''));
+}
+
+function renderImprovements(findings, requirements) {
+    const improvements = findings.length ? findings.map((finding, index) => ({
+        id: `FIX_${index + 1}`,
+        source: finding.description || 'Замечание',
+        improved: buildImprovedText(finding, requirements[index % Math.max(requirements.length, 1)]),
+        reason: finding.suggestion || 'Уточнить формулировку и добавить проверяемый критерий.'
+    })) : [];
+
+    if (!improvements.length) {
+        setHtml('improvementsList', '<p class="muted">Нет замечаний — улучшенные формулировки не требуются.</p>');
+        return;
+    }
+
+    setHtml('improvementsList', improvements.map(item => `
+        <article class="result-card accent-green">
+            <div class="result-card__top"><strong>${escapeHtml(item.id)}</strong><span>Предложение</span></div>
+            <p><strong>Исходная проблема:</strong> ${escapeHtml(item.source)}</p>
+            <p><strong>Улучшенная формулировка:</strong> ${escapeHtml(item.improved)}</p>
+            <small>${escapeHtml(item.reason)}</small>
+            <div class="button-row card-actions"><button type="button" class="secondary" data-copy="${escapeHtml(item.improved)}">Скопировать</button></div>
+        </article>
+    `).join(''));
+}
+
+function buildImprovedText(finding, requirement) {
+    const text = requirement?.text || 'Требование должно быть уточнено';
+    const lower = `${finding.type || ''} ${finding.description || ''}`.toLowerCase();
+
+    if (lower.includes('metric') || lower.includes('метрик') || lower.includes('быстро')) {
+        return `${text} Критерий приёмки: операция выполняется не более чем за 2 секунды при согласованной нагрузке.`;
+    }
+    if (lower.includes('vague') || lower.includes('нечёт') || lower.includes('удоб')) {
+        return `${text} Уточнить критерии: описать целевую аудиторию, сценарий использования и измеримый показатель успешности.`;
+    }
+    if (lower.includes('section') || lower.includes('раздел')) {
+        return 'Добавить недостающий раздел с назначением, границами, критериями приёмки, ограничениями и ответственными сторонами.';
+    }
+    return `${text} Добавить проверяемый результат, ограничение, источник данных и критерий приёмки.`;
+}
+
+function renderRequirementMatrix(requirements, findings, risks, tests) {
+    if (!requirements.length) {
+        setHtml('matrixList', '<p class="muted">Матрица появится после извлечения требований.</p>');
+        return;
+    }
+
+    const rows = requirements.map(req => {
+        const reqFindings = findings.filter(item => JSON.stringify(item).includes(req.id));
+        const reqRisks = risks.filter(item => item.requirement_id === req.id);
+        const reqTests = tests.filter(item => item.requirement_id === req.id);
+        const status = reqRisks.some(item => ['critical', 'high'].includes(item.severity)) || reqFindings.length ? 'Нужна доработка' : 'OK';
+        const text = String(req.text || 'Описание требования не извлечено');
+
+        return `
+            <tr>
+                <td><strong>${escapeHtml(req.id)}</strong><br><small>${escapeHtml(text.slice(0, 120))}</small></td>
+                <td>${reqFindings.length}</td>
+                <td>${reqRisks.length}</td>
+                <td>${reqTests.length}</td>
+                <td>${escapeHtml(status)}</td>
+            </tr>
+        `;
+    }).join('');
+
+    setHtml('matrixList', `
+        <div class="table-wrap">
+            <table class="audit-table">
+                <thead><tr><th>Требование</th><th>Замечания</th><th>Риски</th><th>Тесты</th><th>Статус</th></tr></thead>
+                <tbody>${rows}</tbody>
+            </table>
+        </div>
+    `);
 }
 
 function renderTraceability(traceability) {
@@ -315,19 +497,96 @@ function renderTraceability(traceability) {
     `);
 }
 
+function addHistoryItem(data) {
+    const summary = getSummary(data);
+    sessionHistory.unshift({
+        file: data.file_name || 'Документ',
+        score: summary.quality_score ?? data.audit?.quality_score ?? '—',
+        risk: riskLabels[getRiskLevel(data)] || getRiskLevel(data),
+        findings: getFindings(data).length,
+        date: new Date().toLocaleString('ru-RU')
+    });
+    sessionHistory = sessionHistory.slice(0, 10);
+}
+
+function renderHistory() {
+    if (!sessionHistory.length) {
+        setHtml('historyList', '<p class="muted">История текущей сессии пока пуста.</p>');
+        return;
+    }
+
+    const rows = sessionHistory.map(item => `
+        <tr><td>${escapeHtml(item.file)}</td><td>${escapeHtml(item.score)}</td><td>${escapeHtml(item.risk)}</td><td>${item.findings}</td><td>${escapeHtml(item.date)}</td></tr>
+    `).join('');
+
+    setHtml('historyList', `
+        <div class="table-wrap">
+            <table class="audit-table">
+                <thead><tr><th>Документ</th><th>Индекс</th><th>Риск</th><th>Замечания</th><th>Дата</th></tr></thead>
+                <tbody>${rows}</tbody>
+            </table>
+        </div>
+    `);
+}
+
 function exportResults() {
     if (!currentResults) {
         alert('Сначала выполните анализ.');
         return;
     }
 
-    const blob = new Blob([JSON.stringify(currentResults, null, 2)], { type: 'application/json' });
+    downloadBlob(JSON.stringify(currentResults, null, 2), 'ai-auditor-analysis.json', 'application/json');
+}
+
+function exportHtmlReport() {
+    if (!currentResults) {
+        alert('Сначала выполните анализ.');
+        return;
+    }
+
+    const summary = getSummary(currentResults);
+    const requirements = getRequirements(currentResults);
+    const findings = getFindings(currentResults);
+    const risks = currentResults.risks?.risks || [];
+    const tests = currentResults.tests?.tests || [];
+    const readiness = getReadiness(summary, findings, risks);
+
+    const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><title>AI Auditor Report</title>
+        <style>body{font-family:Arial,sans-serif;line-height:1.5;padding:32px;color:#172033}section{margin:24px 0}table{border-collapse:collapse;width:100%}td,th{border:1px solid #dce3f1;padding:8px;text-align:left}.badge{display:inline-block;padding:8px 12px;border-radius:999px;background:#eef2ff}</style>
+        <h1>Отчёт AI Auditor</h1><p class="badge">${escapeHtml(readiness.status)}</p><h2>${escapeHtml(readiness.title)}</h2><p>${escapeHtml(readiness.text)}</p>
+        <section><h2>Метрики</h2><ul><li>Индекс качества: ${escapeHtml(summary.quality_score ?? currentResults.audit?.quality_score ?? '—')}</li><li>Тестируемость: ${asPercent(summary.testability_percent)}</li><li>Покрытие: ${asPercent(summary.traceability_coverage)}</li><li>Риски: ${risks.length}</li></ul></section>
+        <section><h2>Следующие действия</h2><ol>${buildNextActions(summary, findings, risks, tests, requirements).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ol></section>
+        <section><h2>Замечания</h2>${findings.map(item => `<p><strong>${escapeHtml(item.type || 'Замечание')}:</strong> ${escapeHtml(item.description)}<br><small>${escapeHtml(item.suggestion || '')}</small></p>`).join('')}</section>
+    </html>`;
+
+    downloadBlob(html, 'ai-auditor-report.html', 'text/html');
+}
+
+function downloadBlob(content, filename, type) {
+    const blob = new Blob([content], { type });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'ai-auditor-analysis.json';
+    link.download = filename;
     link.click();
     URL.revokeObjectURL(url);
+}
+
+function copyText(text) {
+    if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(() => alert('Текст скопирован.'));
+        return;
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand('copy');
+    textarea.remove();
+    alert('Текст скопирован.');
 }
 
 function bindTabs() {
@@ -345,5 +604,14 @@ function bindTabs() {
 document.addEventListener('DOMContentLoaded', () => {
     $('uploadForm')?.addEventListener('submit', analyzeFile);
     $('exportBtn')?.addEventListener('click', exportResults);
+    $('exportReportBtn')?.addEventListener('click', exportHtmlReport);
+    $('demoBtn')?.addEventListener('click', runDemoAudit);
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-copy]');
+        if (button) {
+            copyText(button.dataset.copy || '');
+        }
+    });
     bindTabs();
+    renderHistory();
 });

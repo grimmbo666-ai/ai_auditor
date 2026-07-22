@@ -17,9 +17,9 @@
                 </div>
             </div>
             <div class="nav-links">
-                <a class="active" href="/">Основной экран</a>
-                <a href="/variants/a">Вариант A</a>
-                <a href="/variants/c">Вариант C</a>
+                <a class="active" href="/">Консоль</a>
+                <a href="#results">Отчёт</a>
+                <a href="#historyList">История</a>
             </div>
         </nav>
 
@@ -47,6 +47,7 @@
                 <div class="button-row">
                     <button type="submit">Запустить аудит</button>
                     <button type="button" class="secondary" id="exportBtn">Экспорт JSON</button>
+                    <button type="button" class="secondary" id="demoBtn">Демо-аудит</button>
                 </div>
                 <p class="muted" style="margin-top: 18px">Уровень риска: <strong id="riskLevel">—</strong><br>Тестируемость: <strong id="testability">0%</strong></p>
             </form>
@@ -68,6 +69,9 @@
                     <h2 id="fileName">Документ</h2>
                     <p class="muted">Детальная рабочая область аудита требований</p>
                 </div>
+                <div class="button-row">
+                    <button type="button" class="secondary" id="exportReportBtn">Скачать HTML-отчёт</button>
+                </div>
             </div>
 
             <div id="executiveSummary" class="executive-summary">
@@ -85,18 +89,26 @@
             </div>
 
             <div class="tabs">
+                <button data-tab-target="report">Отчёт</button>
                 <button class="active" data-tab-target="findings">Замечания</button>
                 <button data-tab-target="requirements">Требования</button>
                 <button data-tab-target="risks">Риски</button>
                 <button data-tab-target="tests">Тесты</button>
+                <button data-tab-target="improvements">Улучшения</button>
+                <button data-tab-target="matrix">Матрица</button>
                 <button data-tab-target="traceability">Трассировка</button>
+                <button data-tab-target="history">История</button>
             </div>
 
+            <div class="tab-panel" data-tab-panel="report" id="reportList"></div>
             <div class="tab-panel active" data-tab-panel="findings" id="findingsList"></div>
             <div class="tab-panel" data-tab-panel="requirements" id="requirementsList"></div>
             <div class="tab-panel" data-tab-panel="risks" id="risksList"></div>
             <div class="tab-panel" data-tab-panel="tests" id="testsList"></div>
+            <div class="tab-panel" data-tab-panel="improvements" id="improvementsList"></div>
+            <div class="tab-panel" data-tab-panel="matrix" id="matrixList"></div>
             <div class="tab-panel" data-tab-panel="traceability" id="traceabilityList"></div>
+            <div class="tab-panel" data-tab-panel="history" id="historyList"></div>
         </section>
     </main>
 

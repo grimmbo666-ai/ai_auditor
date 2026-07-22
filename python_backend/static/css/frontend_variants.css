@@ -382,6 +382,105 @@ button.secondary,
     border-left: 5px solid var(--accent);
 }
 
+.report-card {
+    padding: 22px;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--panel) 92%, transparent), color-mix(in srgb, var(--panel-soft) 72%, transparent));
+    box-shadow: var(--shadow);
+}
+
+.report-card h3 {
+    margin: 14px 0 8px;
+    font-size: 24px;
+    letter-spacing: -0.02em;
+}
+
+.report-card p {
+    margin: 8px 0;
+    line-height: 1.6;
+}
+
+.report-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 18px 0;
+}
+
+.report-grid div {
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--panel-soft) 70%, transparent);
+}
+
+.report-grid span {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.report-grid strong {
+    display: block;
+    margin-top: 8px;
+    font-size: 26px;
+    letter-spacing: -0.03em;
+}
+
+.table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+}
+
+.audit-table {
+    width: 100%;
+    min-width: 720px;
+    border-collapse: collapse;
+}
+
+.audit-table th,
+.audit-table td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+}
+
+.audit-table th {
+    color: var(--muted);
+    background: var(--panel-soft);
+    font-size: 12px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.audit-table tr:last-child td {
+    border-bottom: 0;
+}
+
+.audit-table small {
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+.card-actions {
+    margin-top: 14px;
+}
+
+.card-actions button {
+    padding: 10px 13px;
+    border-radius: 12px;
+    font-size: 13px;
+}
+
 .result-card__top {
     display: flex;
     justify-content: space-between;
@@ -500,7 +599,8 @@ button.secondary,
     }
 
     .metrics-grid,
-    .layout-command .metrics-grid {
+    .layout-command .metrics-grid,
+    .report-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
@@ -520,7 +620,8 @@ button.secondary,
     }
 
     .metrics-grid,
-    .layout-command .metrics-grid {
+    .layout-command .metrics-grid,
+    .report-grid {
         grid-template-columns: 1fr;
     }
 }
