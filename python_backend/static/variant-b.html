@@ -26,12 +26,7 @@
         <section class="hero">
             <div class="hero-copy">
                 <h2>Командный центр качества требований</h2>
-                <p>Загрузите ТЗ или спецификацию. AI Auditor покажет индекс качества, критичные замечания, риски, тестируемость, трассировку и конкретные следующие действия.</p>
-                <div id="executiveSummary" class="executive-summary">
-                    <div class="readiness-badge status-waiting" id="readinessStatus">Ожидаю документ</div>
-                    <h3 id="summaryTitle">Готовность документа ещё не оценена</h3>
-                    <p id="summaryText">После анализа здесь появится управленческое резюме: можно ли отдавать требования в разработку, где основные риски и что исправить в первую очередь.</p>
-                </div>
+                <p>Тёмная рабочая консоль для плотной работы: максимум сигналов на первом экране, быстрый переход между замечаниями, требованиями, рисками, тестами и трассировкой.</p>
                 <div class="metrics-grid" style="margin-top: 24px">
                     <div class="metric-card"><span>Индекс качества</span><strong id="qualityScore">—</strong></div>
                     <div class="metric-card"><span>Требования</span><strong id="totalReqs">0</strong></div>
@@ -44,7 +39,7 @@
 
             <form id="uploadForm" class="upload-card">
                 <h3>Панель запуска</h3>
-                <p class="muted">Выберите документ и получите полный пакет аудита: качество, риски, тесты, трассировка и рекомендации.</p>
+                <p class="muted">Сначала выберите документ, затем получите полный пакет аудита.</p>
                 <label class="file-box">
                     <strong>PDF / DOCX / TXT</strong>
                     <input id="file" type="file" accept=".txt,.pdf,.docx" required>
@@ -54,14 +49,6 @@
                     <button type="button" class="secondary" id="exportBtn">Экспорт JSON</button>
                 </div>
                 <p class="muted" style="margin-top: 18px">Уровень риска: <strong id="riskLevel">—</strong><br>Тестируемость: <strong id="testability">0%</strong></p>
-                <div class="next-actions compact">
-                    <h4>Что продукт даст после проверки</h4>
-                    <ul>
-                        <li>Понимание готовности требований к разработке.</li>
-                        <li>Приоритетный список исправлений.</li>
-                        <li>Риски, тесты и трассировку по требованиям.</li>
-                    </ul>
-                </div>
             </form>
         </section>
 
@@ -81,6 +68,12 @@
                     <h2 id="fileName">Документ</h2>
                     <p class="muted">Детальная рабочая область аудита требований</p>
                 </div>
+            </div>
+
+            <div id="executiveSummary" class="executive-summary">
+                <div class="readiness-badge status-waiting" id="readinessStatus">Ожидаю документ</div>
+                <h3 id="summaryTitle">Готовность документа ещё не оценена</h3>
+                <p id="summaryText">После анализа здесь появится управленческое резюме: можно ли отдавать требования в разработку, где основные риски и что исправить в первую очередь.</p>
             </div>
 
             <div class="next-actions">
