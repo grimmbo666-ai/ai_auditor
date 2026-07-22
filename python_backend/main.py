@@ -564,11 +564,9 @@ async def root():
 @app.get("/variants/{variant_id}")
 async def frontend_variant(variant_id: str):
     variants = {
-        "a": "variant-a.html",
         "b": "variant-b.html",
-        "c": "variant-c.html",
     }
     file_name = variants.get(variant_id.lower())
     if not file_name:
-        raise HTTPException(status_code=404, detail="Unknown frontend variant")
+        raise HTTPException(status_code=404, detail="Only the production audit console is available")
     return FileResponse(BASE_DIR / "static" / file_name)

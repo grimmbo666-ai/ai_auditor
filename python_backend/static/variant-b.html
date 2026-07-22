@@ -25,8 +25,21 @@
 
         <section class="hero">
             <div class="hero-copy">
-                <h2>Командный центр качества требований</h2>
-                <p>Тёмная рабочая консоль для плотной работы: максимум сигналов на первом экране, быстрый переход между замечаниями, требованиями, рисками, тестами и трассировкой.</p>
+                <div class="eyebrow">Локальный аудит ТЗ до старта разработки</div>
+                <h2>Найдите риски в требованиях до того, как они станут дорогой переработкой</h2>
+                <p>Загрузите PDF, DOCX или TXT и получите готовый русскоязычный отчёт: вердикт по готовности, риски для сроков и бюджета, топ-5 исправлений, тест-кейсы, матрицу требований и формулировки “до/после”.</p>
+                <div class="value-strip">
+                    <div><strong>2 минуты</strong><span>до первого вердикта</span></div>
+                    <div><strong>Локально</strong><span>документы остаются на ПК</span></div>
+                    <div><strong>Для BA / QA / PM</strong><span>единый отчёт для команды</span></div>
+                </div>
+                <div class="deliverables">
+                    <span>Вердикт</span>
+                    <span>Бизнес-риски</span>
+                    <span>Топ-5 исправлений</span>
+                    <span>До / после</span>
+                    <span>HTML-отчёт</span>
+                </div>
                 <div class="metrics-grid" style="margin-top: 24px">
                     <div class="metric-card"><span>Индекс качества</span><strong id="qualityScore">—</strong></div>
                     <div class="metric-card"><span>Требования</span><strong id="totalReqs">0</strong></div>
@@ -39,7 +52,7 @@
 
             <form id="uploadForm" class="upload-card">
                 <h3>Панель запуска</h3>
-                <p class="muted">Сначала выберите документ, затем получите полный пакет аудита.</p>
+                <p class="muted">Выберите документ или запустите демо, чтобы сразу увидеть продающий отчёт.</p>
                 <label class="file-box">
                     <strong>PDF / DOCX / TXT</strong>
                     <input id="file" type="file" accept=".txt,.pdf,.docx" required>
@@ -47,9 +60,19 @@
                 <div class="button-row">
                     <button type="submit">Запустить аудит</button>
                     <button type="button" class="secondary" id="exportBtn">Экспорт JSON</button>
-                    <button type="button" class="secondary" id="demoBtn">Демо-аудит</button>
+                    <button type="button" class="secondary" id="demoBtn">Попробовать на демо-ТЗ</button>
                 </div>
                 <p class="muted" style="margin-top: 18px">Уровень риска: <strong id="riskLevel">—</strong><br>Тестируемость: <strong id="testability">0%</strong></p>
+                <div class="what-you-get">
+                    <h4>Что получите после анализа</h4>
+                    <ul>
+                        <li>готовность ТЗ к разработке;</li>
+                        <li>риски для сроков и бюджета;</li>
+                        <li>приоритетный план исправлений;</li>
+                        <li>улучшенные формулировки требований;</li>
+                        <li>отчёт, который можно отправить команде.</li>
+                    </ul>
+                </div>
             </form>
         </section>
 
@@ -95,6 +118,7 @@
                 <button data-tab-target="risks">Риски</button>
                 <button data-tab-target="tests">Тесты</button>
                 <button data-tab-target="improvements">Улучшения</button>
+                <button data-tab-target="beforeAfter">До / после</button>
                 <button data-tab-target="matrix">Матрица</button>
                 <button data-tab-target="traceability">Трассировка</button>
                 <button data-tab-target="history">История</button>
@@ -106,6 +130,7 @@
             <div class="tab-panel" data-tab-panel="risks" id="risksList"></div>
             <div class="tab-panel" data-tab-panel="tests" id="testsList"></div>
             <div class="tab-panel" data-tab-panel="improvements" id="improvementsList"></div>
+            <div class="tab-panel" data-tab-panel="beforeAfter" id="beforeAfterList"></div>
             <div class="tab-panel" data-tab-panel="matrix" id="matrixList"></div>
             <div class="tab-panel" data-tab-panel="traceability" id="traceabilityList"></div>
             <div class="tab-panel" data-tab-panel="history" id="historyList"></div>

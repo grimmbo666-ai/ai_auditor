@@ -108,6 +108,59 @@ function getRiskLevel(data) {
     return getSummary(data).risk_level || data.risks?.summary?.risk_level || 'low';
 }
 
+function getQualityScore(data, summary = getSummary(data)) {
+    return Number(summary.quality_score ?? data.audit?.quality_score ?? 0);
+}
+
+function getReadinessPercent(data, summary = getSummary(data)) {
+    const scorePercent = Math.min(100, Math.max(0, getQualityScore(data, summary) * 10));
+    const testability = Number(summary.testability_percent ?? data.tests?.coverage?.testability_percent ?? 0);
+    const coverage = Number(summary.traceability_coverage ?? data.traceability?.coverage ?? 0);
+    return Math.round((scorePercent * 0.5) + (testability * 0.25) + (coverage * 0.25));
+}
+
+function getBusinessRisks(summary, findings, risks, tests, requirements) {
+    const riskLevel = summary.risk_level || 'low';
+    const testability = Number(summary.testability_percent || 0);
+    const coverage = Number(summary.traceability_coverage || 0);
+    const severeRisks = risks.filter(item => ['critical', 'high'].includes(item.severity)).length;
+    const severeFindings = findings.filter(item => ['critical', 'high', 'warning'].includes(item.severity)).length;
+    const lowTests = requirements.length && tests.length < Math.ceil(requirements.length * 0.6);
+
+    return [
+        {
+            title: 'Риск роста сроков',
+            level: severeRisks || ['critical', 'high'].includes(riskLevel) ? 'Высокий' : severeFindings ? 'Средний' : 'Низкий',
+            text: severeRisks ? 'Есть высокие риски и зависимости, которые могут задержать разработку и согласования.' : 'Критичных блокеров немного, но сроки стоит контролировать через уточнение требований.'
+        },
+        {
+            title: 'Риск переработки бюджета',
+            level: severeFindings >= 3 ? 'Высокий' : severeFindings ? 'Средний' : 'Низкий',
+            text: severeFindings ? 'Неоднозначные или неполные требования могут привести к повторной разработке и спорным доработкам.' : 'Документ выглядит достаточно стабильным по формулировкам.'
+        },
+        {
+            title: 'Риск спорной приёмки',
+            level: testability < 60 || lowTests ? 'Высокий' : testability < 80 ? 'Средний' : 'Низкий',
+            text: testability < 80 ? 'Не все требования легко проверить тестами и критериями приёмки.' : 'Тестируемость достаточная для прозрачной приёмки.'
+        },
+        {
+            title: 'Риск потери связности',
+            level: coverage < 60 ? 'Высокий' : coverage < 80 ? 'Средний' : 'Низкий',
+            text: coverage < 80 ? 'Часть требований может быть слабо связана с целями, тестами или зависимостями.' : 'Связность требований выглядит контролируемой.'
+        }
+    ];
+}
+
+function buildImprovements(findings, requirements) {
+    return findings.length ? findings.map((finding, index) => ({
+        id: `FIX_${index + 1}`,
+        source: finding.description || 'Замечание',
+        original: requirements[index % Math.max(requirements.length, 1)]?.text || finding.description || 'Формулировка требует уточнения',
+        improved: buildImprovedText(finding, requirements[index % Math.max(requirements.length, 1)]),
+        reason: finding.suggestion || 'Уточнить формулировку и добавить проверяемый критерий.'
+    })) : [];
+}
+
 function getReadiness(summary, findings, risks) {
     const score = Number(summary.quality_score || 0);
     const riskLevel = summary.risk_level || 'low';
@@ -288,6 +341,7 @@ function renderResults(data) {
     renderRisks(risks);
     renderFindings(findings);
     renderImprovements(findings, requirements);
+    renderBeforeAfter(findings, requirements);
     renderRequirementMatrix(requirements, findings, risks, tests);
     renderTraceability(data.traceability);
     renderHistory();
@@ -317,6 +371,16 @@ function renderReport(data) {
     const risks = data.risks?.risks || [];
     const tests = data.tests?.tests || [];
     const readiness = getReadiness(summary, findings, risks);
+    const readinessPercent = getReadinessPercent(data, summary);
+    const businessRisks = getBusinessRisks(summary, findings, risks, tests, requirements);
+    const topActions = buildNextActions(summary, findings, risks, tests, requirements);
+    const riskCards = businessRisks.map(item => `
+        <div class="business-risk level-${item.level.toLowerCase()}">
+            <strong>${escapeHtml(item.title)}</strong>
+            <span>${escapeHtml(item.level)}</span>
+            <p>${escapeHtml(item.text)}</p>
+        </div>
+    `).join('');
 
     setHtml('reportList', `
         <article class="report-card">
@@ -325,10 +389,15 @@ function renderReport(data) {
             <p>${escapeHtml(readiness.text)}</p>
             <div class="report-grid">
                 <div><span>Индекс качества</span><strong>${escapeHtml(summary.quality_score ?? data.audit?.quality_score ?? '—')}</strong></div>
+                <div><span>Готовность к разработке</span><strong>${readinessPercent}%</strong></div>
                 <div><span>Тестируемость</span><strong>${asPercent(summary.testability_percent ?? data.tests?.coverage?.testability_percent)}</strong></div>
                 <div><span>Покрытие</span><strong>${asPercent(summary.traceability_coverage ?? data.traceability?.coverage)}</strong></div>
                 <div><span>Риски</span><strong>${risks.length}</strong></div>
             </div>
+            <h4>Риски для сроков и бюджета</h4>
+            <div class="business-risk-grid">${riskCards}</div>
+            <h4>Топ-5 действий перед разработкой</h4>
+            <ol class="commercial-list">${topActions.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ol>
             <p class="muted">Документ: ${escapeHtml(data.file_name || 'Документ')}. Требований: ${requirements.length}, замечаний: ${findings.length}, тестов: ${tests.length}.</p>
         </article>
     `);
@@ -408,12 +477,7 @@ function renderFindings(findings) {
 }
 
 function renderImprovements(findings, requirements) {
-    const improvements = findings.length ? findings.map((finding, index) => ({
-        id: `FIX_${index + 1}`,
-        source: finding.description || 'Замечание',
-        improved: buildImprovedText(finding, requirements[index % Math.max(requirements.length, 1)]),
-        reason: finding.suggestion || 'Уточнить формулировку и добавить проверяемый критерий.'
-    })) : [];
+    const improvements = buildImprovements(findings, requirements);
 
     if (!improvements.length) {
         setHtml('improvementsList', '<p class="muted">Нет замечаний — улучшенные формулировки не требуются.</p>');
@@ -427,6 +491,33 @@ function renderImprovements(findings, requirements) {
             <p><strong>Улучшенная формулировка:</strong> ${escapeHtml(item.improved)}</p>
             <small>${escapeHtml(item.reason)}</small>
             <div class="button-row card-actions"><button type="button" class="secondary" data-copy="${escapeHtml(item.improved)}">Скопировать</button></div>
+        </article>
+    `).join(''));
+}
+
+function renderBeforeAfter(findings, requirements) {
+    const improvements = buildImprovements(findings, requirements).slice(0, 8);
+
+    if (!improvements.length) {
+        setHtml('beforeAfterList', '<p class="muted">После анализа здесь появятся примеры “было / стало”.</p>');
+        return;
+    }
+
+    setHtml('beforeAfterList', improvements.map(item => `
+        <article class="before-after-card">
+            <div>
+                <span>Было</span>
+                <p>${escapeHtml(item.original)}</p>
+            </div>
+            <div>
+                <span>Почему риск</span>
+                <p>${escapeHtml(item.source)}</p>
+            </div>
+            <div>
+                <span>Стало</span>
+                <p>${escapeHtml(item.improved)}</p>
+                <button type="button" class="secondary" data-copy="${escapeHtml(item.improved)}">Скопировать</button>
+            </div>
         </article>
     `).join(''));
 }
@@ -550,13 +641,19 @@ function exportHtmlReport() {
     const risks = currentResults.risks?.risks || [];
     const tests = currentResults.tests?.tests || [];
     const readiness = getReadiness(summary, findings, risks);
+    const readinessPercent = getReadinessPercent(currentResults, summary);
+    const businessRisks = getBusinessRisks(summary, findings, risks, tests, requirements);
+    const improvements = buildImprovements(findings, requirements).slice(0, 8);
+    const actions = buildNextActions(summary, findings, risks, tests, requirements);
 
-    const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><title>AI Auditor Report</title>
-        <style>body{font-family:Arial,sans-serif;line-height:1.5;padding:32px;color:#172033}section{margin:24px 0}table{border-collapse:collapse;width:100%}td,th{border:1px solid #dce3f1;padding:8px;text-align:left}.badge{display:inline-block;padding:8px 12px;border-radius:999px;background:#eef2ff}</style>
-        <h1>Отчёт AI Auditor</h1><p class="badge">${escapeHtml(readiness.status)}</p><h2>${escapeHtml(readiness.title)}</h2><p>${escapeHtml(readiness.text)}</p>
-        <section><h2>Метрики</h2><ul><li>Индекс качества: ${escapeHtml(summary.quality_score ?? currentResults.audit?.quality_score ?? '—')}</li><li>Тестируемость: ${asPercent(summary.testability_percent)}</li><li>Покрытие: ${asPercent(summary.traceability_coverage)}</li><li>Риски: ${risks.length}</li></ul></section>
-        <section><h2>Следующие действия</h2><ol>${buildNextActions(summary, findings, risks, tests, requirements).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ol></section>
-        <section><h2>Замечания</h2>${findings.map(item => `<p><strong>${escapeHtml(item.type || 'Замечание')}:</strong> ${escapeHtml(item.description)}<br><small>${escapeHtml(item.suggestion || '')}</small></p>`).join('')}</section>
+    const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><title>AI Auditor — коммерческий отчёт</title>
+        <style>body{font-family:Arial,sans-serif;line-height:1.55;margin:0;background:#f5f7fb;color:#172033}.page{max-width:1040px;margin:0 auto;padding:36px}header{padding:28px;border-radius:24px;background:#0f172a;color:#eef4ff}.badge{display:inline-block;padding:8px 12px;border-radius:999px;background:#22d3ee;color:#06111f;font-weight:700}section{margin:24px 0;padding:22px;border:1px solid #dce3f1;border-radius:20px;background:#fff}h1,h2,h3{margin-top:0}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.card{padding:14px;border:1px solid #dce3f1;border-radius:16px;background:#f8fafc}.card span{display:block;color:#667085;font-size:12px;text-transform:uppercase;font-weight:700}.card strong{display:block;margin-top:6px;font-size:24px}.risk-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.before{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:12px 0}.before div{padding:14px;border:1px solid #dce3f1;border-radius:16px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #dce3f1;padding:8px;text-align:left}@media(max-width:760px){.grid,.risk-grid,.before{grid-template-columns:1fr}}</style>
+        <div class="page"><header><p class="badge">${escapeHtml(readiness.status)}</p><h1>AI Auditor: отчёт о готовности требований</h1><h2>${escapeHtml(readiness.title)}</h2><p>${escapeHtml(readiness.text)}</p></header>
+        <section><h2>Ключевые метрики</h2><div class="grid"><div class="card"><span>Индекс качества</span><strong>${escapeHtml(summary.quality_score ?? currentResults.audit?.quality_score ?? '—')}</strong></div><div class="card"><span>Готовность к разработке</span><strong>${readinessPercent}%</strong></div><div class="card"><span>Тестируемость</span><strong>${asPercent(summary.testability_percent)}</strong></div><div class="card"><span>Покрытие</span><strong>${asPercent(summary.traceability_coverage)}</strong></div></div></section>
+        <section><h2>Риски для сроков и бюджета</h2><div class="risk-grid">${businessRisks.map(item => `<div class="card"><span>${escapeHtml(item.level)}</span><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.text)}</p></div>`).join('')}</div></section>
+        <section><h2>Топ-5 действий</h2><ol>${actions.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ol></section>
+        <section><h2>До / после</h2>${improvements.map(item => `<div class="before"><div><strong>Было</strong><p>${escapeHtml(item.original)}</p></div><div><strong>Риск</strong><p>${escapeHtml(item.source)}</p></div><div><strong>Стало</strong><p>${escapeHtml(item.improved)}</p></div></div>`).join('') || '<p>Критичных улучшений не требуется.</p>'}</section>
+        <section><h2>Замечания</h2>${findings.map(item => `<p><strong>${escapeHtml(item.type || 'Замечание')}:</strong> ${escapeHtml(item.description)}<br><small>${escapeHtml(item.suggestion || '')}</small></p>`).join('') || '<p>Замечания не найдены.</p>'}</section></div>
     </html>`;
 
     downloadBlob(html, 'ai-auditor-report.html', 'text/html');

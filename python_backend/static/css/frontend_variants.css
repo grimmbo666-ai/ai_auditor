@@ -120,6 +120,20 @@ a {
     padding: 36px;
 }
 
+.eyebrow {
+    display: inline-flex;
+    margin-bottom: 14px;
+    padding: 8px 12px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--panel-soft) 72%, transparent);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
 .hero-copy h2 {
     max-width: 720px;
     font-size: clamp(36px, 5vw, 64px);
@@ -146,6 +160,78 @@ a {
     color: var(--accent);
     font-size: 13px;
     font-weight: 700;
+}
+
+.value-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 22px;
+}
+
+.value-strip div,
+.what-you-get {
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--panel-soft) 72%, transparent);
+}
+
+.value-strip div {
+    padding: 14px;
+}
+
+.value-strip strong,
+.value-strip span {
+    display: block;
+}
+
+.value-strip strong {
+    color: var(--text);
+    font-size: 18px;
+}
+
+.value-strip span {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.deliverables {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.deliverables span {
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+    border-radius: 999px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.what-you-get {
+    margin-top: 20px;
+    padding: 18px;
+}
+
+.what-you-get h4 {
+    margin: 0 0 10px;
+}
+
+.what-you-get ul {
+    margin: 0;
+    padding-left: 20px;
+}
+
+.what-you-get li {
+    margin: 7px 0;
+    color: var(--text);
+    line-height: 1.45;
 }
 
 .executive-summary,
@@ -401,6 +487,11 @@ button.secondary,
     line-height: 1.6;
 }
 
+.report-card h4 {
+    margin: 20px 0 10px;
+    font-size: 18px;
+}
+
 .report-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -429,6 +520,52 @@ button.secondary,
     margin-top: 8px;
     font-size: 26px;
     letter-spacing: -0.03em;
+}
+
+.business-risk-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.business-risk {
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--panel-soft) 68%, transparent);
+}
+
+.business-risk strong,
+.business-risk span {
+    display: block;
+}
+
+.business-risk span {
+    margin-top: 8px;
+    font-size: 12px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.business-risk p {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.level-высокий { border-color: color-mix(in srgb, var(--red) 55%, var(--line)); }
+.level-средний { border-color: color-mix(in srgb, var(--yellow) 55%, var(--line)); }
+.level-низкий { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); }
+
+.commercial-list {
+    margin: 0;
+    padding-left: 22px;
+}
+
+.commercial-list li {
+    margin: 8px 0;
+    line-height: 1.5;
 }
 
 .table-wrap {
@@ -479,6 +616,42 @@ button.secondary,
     padding: 10px 13px;
     border-radius: 12px;
     font-size: 13px;
+}
+
+.before-after-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+}
+
+.before-after-card div {
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--panel-soft) 70%, transparent);
+}
+
+.before-after-card span {
+    display: block;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.before-after-card p {
+    margin: 8px 0 0;
+    line-height: 1.5;
+}
+
+.before-after-card button {
+    margin-top: 12px;
 }
 
 .result-card__top {
@@ -600,7 +773,10 @@ button.secondary,
 
     .metrics-grid,
     .layout-command .metrics-grid,
-    .report-grid {
+    .report-grid,
+    .business-risk-grid,
+    .value-strip,
+    .before-after-card {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
@@ -621,7 +797,10 @@ button.secondary,
 
     .metrics-grid,
     .layout-command .metrics-grid,
-    .report-grid {
+    .report-grid,
+    .business-risk-grid,
+    .value-strip,
+    .before-after-card {
         grid-template-columns: 1fr;
     }
 }
