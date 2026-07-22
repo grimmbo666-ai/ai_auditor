@@ -9,6 +9,7 @@ import sqlite3
 from pathlib import Path
 import json
 import io
+import sys
 from typing import Dict, List
 
 from auditor.parser import DocumentParser
@@ -19,7 +20,26 @@ from auditor.report_generator import PDFReportGenerator
 from auditor.templates_manager import templates_manager
 from auditor.fixed_doc_generator import SmartFixedDocumentGenerator
 
-BASE_DIR = Path(__file__).resolve().parent
+def get_resource_dir() -> Path:
+    """Return the directory that contains bundled/static backend resources."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parent
+
+
+def get_user_data_dir() -> Path:
+    """Return a writable per-user directory for runtime data."""
+    app_data = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+    if app_data:
+        data_dir = Path(app_data) / "AI Auditor"
+    else:
+        data_dir = Path.home() / ".ai_auditor"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    return data_dir
+
+
+BASE_DIR = get_resource_dir()
+USER_DATA_DIR = get_user_data_dir()
 
 
 app = FastAPI(title="AI Auditor API", version="1.0.0")
@@ -36,7 +56,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-DB_PATH = BASE_DIR / "auditor_history.db"
+DB_PATH = USER_DATA_DIR / "auditor_history.db"
 
 def init_db():
     conn = sqlite3.connect(DB_PATH)

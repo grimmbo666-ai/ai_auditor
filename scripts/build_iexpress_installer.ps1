@@ -1,0 +1,76 @@
+﻿$ErrorActionPreference = "Stop"
+
+$ProjectRoot = Resolve-Path "$PSScriptRoot\.."
+$DistDir = Join-Path $ProjectRoot "dist"
+$ExePath = Join-Path $DistDir "AI Auditor.exe"
+$PayloadDir = Join-Path $ProjectRoot "build\installer_payload"
+$InstallerDir = Join-Path $DistDir "installer"
+$InstallerPath = Join-Path $InstallerDir "AI-Auditor-Setup-1.0.0.exe"
+$SedPath = Join-Path $ProjectRoot "build\ai_auditor_iexpress.sed"
+$IExpress = Join-Path $env:WINDIR "System32\iexpress.exe"
+
+if (-not (Test-Path $ExePath)) {
+    throw "Portable executable not found: $ExePath. Run scripts\build_windows_app.ps1 first."
+}
+
+if (-not (Test-Path $IExpress)) {
+    throw "IExpress was not found at $IExpress."
+}
+
+New-Item -ItemType Directory -Force -Path $PayloadDir, $InstallerDir | Out-Null
+Copy-Item -Force $ExePath (Join-Path $PayloadDir "AI Auditor.exe")
+Copy-Item -Force (Join-Path $ProjectRoot "packaging\install_ai_auditor.cmd") (Join-Path $PayloadDir "install_ai_auditor.cmd")
+Copy-Item -Force (Join-Path $ProjectRoot "packaging\create_shortcuts.ps1") (Join-Path $PayloadDir "create_shortcuts.ps1")
+
+$SedContent = @"
+[Version]
+Class=IEXPRESS
+SEDVersion=3
+[Options]
+PackagePurpose=InstallApp
+ShowInstallProgramWindow=0
+HideExtractAnimation=1
+UseLongFileName=1
+InsideCompressed=0
+CAB_FixedSize=0
+CAB_ResvCodeSigning=0
+RebootMode=N
+InstallPrompt=
+DisplayLicense=
+FinishMessage=AI Auditor has been installed and started.
+TargetName=$InstallerPath
+FriendlyName=AI Auditor Setup
+AppLaunched=install_ai_auditor.cmd
+PostInstallCmd=<None>
+AdminQuietInstCmd=
+UserQuietInstCmd=
+SourceFiles=SourceFiles
+[Strings]
+FILE0="AI Auditor.exe"
+FILE1="install_ai_auditor.cmd"
+FILE2="create_shortcuts.ps1"
+[SourceFiles]
+SourceFiles0=$PayloadDir
+[SourceFiles0]
+%FILE0%=
+%FILE1%=
+%FILE2%=
+"@
+
+Set-Content -Path $SedPath -Value $SedContent -Encoding ASCII
+
+Write-Host "Building per-user setup executable with IExpress..." -ForegroundColor Cyan
+& $IExpress /N /Q $SedPath
+
+for ($attempt = 0; $attempt -lt 30; $attempt++) {
+    if (Test-Path $InstallerPath) {
+        break
+    }
+    Start-Sleep -Seconds 1
+}
+
+if (-not (Test-Path $InstallerPath)) {
+    throw "Installer was not created: $InstallerPath"
+}
+
+Write-Host "Installer created: $InstallerPath" -ForegroundColor Green

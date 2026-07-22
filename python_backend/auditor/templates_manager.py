@@ -5,19 +5,27 @@
 
 import json
 import os
+import sys
 import tempfile
 from typing import Dict, List
 from docx import Document
 from pathlib import Path
 
-TEMPLATES_DIR = Path(__file__).parent.parent / "templates"
+def get_templates_dir() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS) / "templates"
+    return Path(__file__).parent.parent / "templates"
+
+
+TEMPLATES_DIR = get_templates_dir()
 
 class TemplatesManager:
     """Управление шаблонами ТЗ"""
     
     def __init__(self):
         self.templates_dir = TEMPLATES_DIR
-        self.templates_dir.mkdir(exist_ok=True)
+        if not getattr(sys, "frozen", False):
+            self.templates_dir.mkdir(exist_ok=True)
         print(f"Templates directory: {self.templates_dir}")
     
     def get_all_templates(self) -> list:
@@ -138,4 +146,3 @@ class TemplatesManager:
 
 # Global instance
 templates_manager = TemplatesManager()
-
