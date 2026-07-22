@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Auditor — Вариант B</title>
+    <title>AI Auditor — консоль аудита требований</title>
     <link rel="stylesheet" href="/static/css/frontend_variants.css">
 </head>
 <body class="theme-dark layout-command">
@@ -13,43 +13,55 @@
                 <div class="brand-mark">QA</div>
                 <div>
                     <h1>AI Auditor</h1>
-                    <p>Вариант B — рабочая консоль аналитика</p>
+                    <p>Консоль аудита требований</p>
                 </div>
             </div>
             <div class="nav-links">
-                <a href="/static/variant-a.html">A</a>
-                <a class="active" href="/static/variant-b.html">B</a>
-                <a href="/static/variant-c.html">C</a>
-                <a href="/">Текущий UI</a>
+                <a class="active" href="/">Основной экран</a>
+                <a href="/variants/a">Вариант A</a>
+                <a href="/variants/c">Вариант C</a>
             </div>
         </nav>
 
         <section class="hero">
             <div class="hero-copy">
                 <h2>Командный центр качества требований</h2>
-                <p>Тёмный интерфейс для плотной работы: максимум сигналов на первом экране, быстрый переход между findings, тестами, рисками и трассировкой.</p>
+                <p>Загрузите ТЗ или спецификацию. AI Auditor покажет индекс качества, критичные замечания, риски, тестируемость, трассировку и конкретные следующие действия.</p>
+                <div id="executiveSummary" class="executive-summary">
+                    <div class="readiness-badge status-waiting" id="readinessStatus">Ожидаю документ</div>
+                    <h3 id="summaryTitle">Готовность документа ещё не оценена</h3>
+                    <p id="summaryText">После анализа здесь появится управленческое резюме: можно ли отдавать требования в разработку, где основные риски и что исправить в первую очередь.</p>
+                </div>
                 <div class="metrics-grid" style="margin-top: 24px">
-                    <div class="metric-card"><span>Score</span><strong id="qualityScore">—</strong></div>
-                    <div class="metric-card"><span>Req</span><strong id="totalReqs">0</strong></div>
-                    <div class="metric-card"><span>Coverage</span><strong id="coverage">0%</strong></div>
-                    <div class="metric-card"><span>Tests</span><strong id="totalTests">0</strong></div>
-                    <div class="metric-card"><span>Risks</span><strong id="totalRisks">0</strong></div>
-                    <div class="metric-card"><span>Findings</span><strong id="totalFindings">0</strong></div>
+                    <div class="metric-card"><span>Индекс качества</span><strong id="qualityScore">—</strong></div>
+                    <div class="metric-card"><span>Требования</span><strong id="totalReqs">0</strong></div>
+                    <div class="metric-card"><span>Покрытие</span><strong id="coverage">0%</strong></div>
+                    <div class="metric-card"><span>Тесты</span><strong id="totalTests">0</strong></div>
+                    <div class="metric-card"><span>Риски</span><strong id="totalRisks">0</strong></div>
+                    <div class="metric-card"><span>Замечания</span><strong id="totalFindings">0</strong></div>
                 </div>
             </div>
 
             <form id="uploadForm" class="upload-card">
                 <h3>Панель запуска</h3>
-                <p class="muted">Сначала выберите документ, затем получите полный audit package.</p>
+                <p class="muted">Выберите документ и получите полный пакет аудита: качество, риски, тесты, трассировка и рекомендации.</p>
                 <label class="file-box">
                     <strong>PDF / DOCX / TXT</strong>
                     <input id="file" type="file" accept=".txt,.pdf,.docx" required>
                 </label>
                 <div class="button-row">
-                    <button type="submit">Run audit</button>
-                    <button type="button" class="secondary" id="exportBtn">Export</button>
+                    <button type="submit">Запустить аудит</button>
+                    <button type="button" class="secondary" id="exportBtn">Экспорт JSON</button>
                 </div>
-                <p class="muted" style="margin-top: 18px">Risk level: <strong id="riskLevel">—</strong><br>Testability: <strong id="testability">0%</strong></p>
+                <p class="muted" style="margin-top: 18px">Уровень риска: <strong id="riskLevel">—</strong><br>Тестируемость: <strong id="testability">0%</strong></p>
+                <div class="next-actions compact">
+                    <h4>Что продукт даст после проверки</h4>
+                    <ul>
+                        <li>Понимание готовности требований к разработке.</li>
+                        <li>Приоритетный список исправлений.</li>
+                        <li>Риски, тесты и трассировку по требованиям.</li>
+                    </ul>
+                </div>
             </form>
         </section>
 
@@ -60,23 +72,31 @@
 
         <section id="emptyState" class="empty-state">
             <h3>Ожидаю документ</h3>
-            <p class="muted">Вариант B лучше подходит для внутренней команды: аналитика, QA и архитектора.</p>
+            <p class="muted">Загрузите документ, чтобы получить русскоязычный отчёт для аналитика, QA, архитектора и руководителя проекта.</p>
         </section>
 
         <section id="results" class="results">
             <div class="section-title">
                 <div>
                     <h2 id="fileName">Документ</h2>
-                    <p class="muted">Детальная рабочая область аудита</p>
+                    <p class="muted">Детальная рабочая область аудита требований</p>
                 </div>
             </div>
 
+            <div class="next-actions">
+                <div>
+                    <h3>Следующие действия</h3>
+                    <p class="muted">Приоритетный план исправлений на основе найденных замечаний, рисков и тестируемости.</p>
+                </div>
+                <ol id="nextActionsList"></ol>
+            </div>
+
             <div class="tabs">
-                <button class="active" data-tab-target="findings">Findings</button>
-                <button data-tab-target="requirements">Requirements</button>
-                <button data-tab-target="risks">Risks</button>
-                <button data-tab-target="tests">Tests</button>
-                <button data-tab-target="traceability">Traceability</button>
+                <button class="active" data-tab-target="findings">Замечания</button>
+                <button data-tab-target="requirements">Требования</button>
+                <button data-tab-target="risks">Риски</button>
+                <button data-tab-target="tests">Тесты</button>
+                <button data-tab-target="traceability">Трассировка</button>
             </div>
 
             <div class="tab-panel active" data-tab-panel="findings" id="findingsList"></div>

@@ -558,7 +558,7 @@ async def full_analysis_from_file(file: UploadFile = File(...)):
 
 @app.get("/")
 async def root():
-    return FileResponse(BASE_DIR / "static" / "index.html")
+    return FileResponse(BASE_DIR / "static" / "variant-b.html")
 
 
 @app.get("/variants/{variant_id}")
