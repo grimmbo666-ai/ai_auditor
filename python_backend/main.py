@@ -560,3 +560,15 @@ async def full_analysis_from_file(file: UploadFile = File(...)):
 async def root():
     return FileResponse(BASE_DIR / "static" / "index.html")
 
+
+@app.get("/variants/{variant_id}")
+async def frontend_variant(variant_id: str):
+    variants = {
+        "a": "variant-a.html",
+        "b": "variant-b.html",
+        "c": "variant-c.html",
+    }
+    file_name = variants.get(variant_id.lower())
+    if not file_name:
+        raise HTTPException(status_code=404, detail="Unknown frontend variant")
+    return FileResponse(BASE_DIR / "static" / file_name)

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Auditor — Вариант B</title>
+    <link rel="stylesheet" href="/static/css/frontend_variants.css">
+</head>
+<body class="theme-dark layout-command">
+    <main class="app-shell">
+        <nav class="topbar">
+            <div class="brand">
+                <div class="brand-mark">QA</div>
+                <div>
+                    <h1>AI Auditor</h1>
+                    <p>Вариант B — рабочая консоль аналитика</p>
+                </div>
+            </div>
+            <div class="nav-links">
+                <a href="/static/variant-a.html">A</a>
+                <a class="active" href="/static/variant-b.html">B</a>
+                <a href="/static/variant-c.html">C</a>
+                <a href="/">Текущий UI</a>
+            </div>
+        </nav>
+
+        <section class="hero">
+            <div class="hero-copy">
+                <h2>Командный центр качества требований</h2>
+                <p>Тёмный интерфейс для плотной работы: максимум сигналов на первом экране, быстрый переход между findings, тестами, рисками и трассировкой.</p>
+                <div class="metrics-grid" style="margin-top: 24px">
+                    <div class="metric-card"><span>Score</span><strong id="qualityScore">—</strong></div>
+                    <div class="metric-card"><span>Req</span><strong id="totalReqs">0</strong></div>
+                    <div class="metric-card"><span>Coverage</span><strong id="coverage">0%</strong></div>
+                    <div class="metric-card"><span>Tests</span><strong id="totalTests">0</strong></div>
+                    <div class="metric-card"><span>Risks</span><strong id="totalRisks">0</strong></div>
+                    <div class="metric-card"><span>Findings</span><strong id="totalFindings">0</strong></div>
+                </div>
+            </div>
+
+            <form id="uploadForm" class="upload-card">
+                <h3>Панель запуска</h3>
+                <p class="muted">Сначала выберите документ, затем получите полный audit package.</p>
+                <label class="file-box">
+                    <strong>PDF / DOCX / TXT</strong>
+                    <input id="file" type="file" accept=".txt,.pdf,.docx" required>
+                </label>
+                <div class="button-row">
+                    <button type="submit">Run audit</button>
+                    <button type="button" class="secondary" id="exportBtn">Export</button>
+                </div>
+                <p class="muted" style="margin-top: 18px">Risk level: <strong id="riskLevel">—</strong><br>Testability: <strong id="testability">0%</strong></p>
+            </form>
+        </section>
+
+        <section id="loading" class="loading">
+            <div class="spinner"></div>
+            <strong id="statusText">Анализирую документ...</strong>
+        </section>
+
+        <section id="emptyState" class="empty-state">
+            <h3>Ожидаю документ</h3>
+            <p class="muted">Вариант B лучше подходит для внутренней команды: аналитика, QA и архитектора.</p>
+        </section>
+
+        <section id="results" class="results">
+            <div class="section-title">
+                <div>
+                    <h2 id="fileName">Документ</h2>
+                    <p class="muted">Детальная рабочая область аудита</p>
+                </div>
+            </div>
+
+            <div class="tabs">
+                <button class="active" data-tab-target="findings">Findings</button>
+                <button data-tab-target="requirements">Requirements</button>
+                <button data-tab-target="risks">Risks</button>
+                <button data-tab-target="tests">Tests</button>
+                <button data-tab-target="traceability">Traceability</button>
+            </div>
+
+            <div class="tab-panel active" data-tab-panel="findings" id="findingsList"></div>
+            <div class="tab-panel" data-tab-panel="requirements" id="requirementsList"></div>
+            <div class="tab-panel" data-tab-panel="risks" id="risksList"></div>
+            <div class="tab-panel" data-tab-panel="tests" id="testsList"></div>
+            <div class="tab-panel" data-tab-panel="traceability" id="traceabilityList"></div>
+        </section>
+    </main>
+
+    <script src="/static/js/frontend_variants.js"></script>
+</body>
+</html>
