@@ -1,5 +1,7 @@
 let currentResults = null;
 let sessionHistory = [];
+const historyStorageKey = 'aiAuditor.history.v1';
+const maxUploadSizeBytes = 25 * 1024 * 1024;
 
 const severityLabels = {
     critical: 'Критический',
@@ -258,19 +260,84 @@ function hide(id) {
     }
 }
 
+function showError(message, details = '') {
+    const box = $('errorBox');
+    if (!box) {
+        alert(message);
+        return;
+    }
+    box.innerHTML = `<strong>${escapeHtml(message)}</strong>${details ? `<p>${escapeHtml(details)}</p>` : ''}`;
+    box.style.display = 'block';
+}
+
+function clearError() {
+    const box = $('errorBox');
+    if (box) {
+        box.innerHTML = '';
+        box.style.display = 'none';
+    }
+}
+
+function getFriendlyError(error, responseText = '') {
+    const text = `${error?.message || ''} ${responseText}`.toLowerCase();
+    if (text.includes('pdf')) {
+        return ['Не удалось прочитать PDF', 'Попробуйте сохранить документ как DOCX/TXT или проверьте, что PDF содержит выделяемый текст, а не только сканы.'];
+    }
+    if (text.includes('empty') || text.includes('пуст')) {
+        return ['Документ пустой', 'В файле не найден текст для анализа. Проверьте содержимое документа.'];
+    }
+    if (text.includes('unsupported') || text.includes('format')) {
+        return ['Формат не поддерживается', 'Загрузите PDF, DOCX или TXT.'];
+    }
+    if (text.includes('failed to fetch') || text.includes('network')) {
+        return ['Сервер анализа недоступен', 'Перезапустите приложение через Start AI Auditor.bat и попробуйте снова.'];
+    }
+    return ['Не удалось выполнить анализ', 'Проверьте файл и попробуйте снова. Если ошибка повторится, сохраните документ в DOCX или TXT.'];
+}
+
+function classifyRequirement(req) {
+    const text = `${req.type || ''} ${req.section || ''} ${req.text || ''}`.toLowerCase();
+    if (text.includes('производ') || text.includes('нагруз') || text.includes('секунд') || text.includes('rps')) return 'Производительность';
+    if (text.includes('api') || text.includes('интеграц') || text.includes('внешн')) return 'Интеграция';
+    if (text.includes('безопас') || text.includes('доступ') || text.includes('роль')) return 'Безопасность';
+    if (text.includes('интерфейс') || text.includes('ux') || text.includes('экран')) return 'Интерфейс';
+    if (text.includes('отч') || text.includes('экспорт')) return 'Отчётность';
+    return req.type || req.section || 'Функциональное';
+}
+
+function explainFindingImportance(finding) {
+    const lower = `${finding.type || ''} ${finding.description || ''}`.toLowerCase();
+    if (lower.includes('metric') || lower.includes('метрик') || lower.includes('быстро')) {
+        return 'Без измеримого критерия команда не сможет объективно доказать выполнение требования на приёмке.';
+    }
+    if (lower.includes('vague') || lower.includes('неч') || lower.includes('удоб') || lower.includes('современ')) {
+        return 'Субъективная формулировка почти всегда приводит к разным ожиданиям заказчика, аналитика, разработки и QA.';
+    }
+    if (lower.includes('section') || lower.includes('раздел')) {
+        return 'Отсутствующий раздел создаёт пробел в ответственности, ограничениях или критериях результата.';
+    }
+    return 'Проблема повышает риск повторных согласований, переработки и спорной приёмки.';
+}
+
 async function analyzeFile(event) {
     event.preventDefault();
 
     const fileInput = $('file');
     const file = fileInput?.files?.[0];
     if (!file) {
-        alert('Выберите файл для анализа.');
+        showError('Выберите файл для анализа.', 'Поддерживаются PDF, DOCX и TXT.');
+        return;
+    }
+
+    if (file.size > maxUploadSizeBytes) {
+        showError('Файл слишком большой', 'Для стабильной локальной проверки загрузите файл до 25 МБ или сохраните ключевые разделы в отдельный документ.');
         return;
     }
 
     const formData = new FormData();
     formData.append('file', file);
 
+    clearError();
     hide('emptyState');
     hide('results');
     show('loading', 'grid');
@@ -282,13 +349,16 @@ async function analyzeFile(event) {
             body: formData
         });
 
+        let responseText = '';
         if (!response.ok) {
-            throw new Error(await response.text());
+            responseText = await response.text();
+            throw new Error(responseText);
         }
 
         applyAnalysis(await response.json());
     } catch (error) {
-        alert(`Ошибка анализа: ${error.message}`);
+        const [message, details] = getFriendlyError(error);
+        showError(message, details);
         show('emptyState');
     } finally {
         hide('loading');
@@ -296,6 +366,7 @@ async function analyzeFile(event) {
 }
 
 function runDemoAudit() {
+    clearError();
     hide('emptyState');
     currentResults = typeof structuredClone === 'function' ? structuredClone(demoData) : JSON.parse(JSON.stringify(demoData));
     applyAnalysis(currentResults);
@@ -310,6 +381,9 @@ function applyAnalysis(data) {
 
 function normalizeAnalysis(data) {
     const requirements = getRequirements(data);
+    requirements.forEach(req => {
+        req.type_label = classifyRequirement(req);
+    });
     if (data.traceability && !data.traceability.requirements?.length) {
         data.traceability.requirements = requirements;
     }
@@ -345,6 +419,7 @@ function renderResults(data) {
     renderRequirementMatrix(requirements, findings, risks, tests);
     renderTraceability(data.traceability);
     renderHistory();
+    renderComparison();
 }
 
 function renderExecutiveSummary(summary, findings, risks, tests, requirements) {
@@ -413,9 +488,10 @@ function renderRequirements(requirements) {
         <article class="result-card">
             <div class="result-card__top">
                 <strong>${escapeHtml(req.id)}</strong>
-                <span>${escapeHtml(req.type || req.section || 'Требование')}</span>
+                <span>${escapeHtml(req.type_label || classifyRequirement(req))}</span>
             </div>
             <p>${escapeHtml(req.text)}</p>
+            <small>Тип требования определён для быстрого распределения между аналитиком, QA, архитектором и разработкой.</small>
         </article>
     `).join(''));
 }
@@ -472,6 +548,7 @@ function renderFindings(findings) {
             </div>
             <p>${escapeHtml(finding.description)}</p>
             <small>${escapeHtml(finding.suggestion || finding.recommendation || '')}</small>
+            <small><strong>Почему важно:</strong> ${escapeHtml(explainFindingImportance(finding))}</small>
         </article>
     `).join(''));
 }
@@ -590,14 +667,36 @@ function renderTraceability(traceability) {
 
 function addHistoryItem(data) {
     const summary = getSummary(data);
+    const requirements = getRequirements(data);
+    const risks = data.risks?.risks || [];
     sessionHistory.unshift({
         file: data.file_name || 'Документ',
         score: summary.quality_score ?? data.audit?.quality_score ?? '—',
+        readiness: getReadinessPercent(data, summary),
         risk: riskLabels[getRiskLevel(data)] || getRiskLevel(data),
         findings: getFindings(data).length,
+        requirements: requirements.length,
+        risks: risks.length,
         date: new Date().toLocaleString('ru-RU')
     });
     sessionHistory = sessionHistory.slice(0, 10);
+    saveHistory();
+}
+
+function loadHistory() {
+    try {
+        sessionHistory = JSON.parse(localStorage.getItem(historyStorageKey) || '[]');
+    } catch (_error) {
+        sessionHistory = [];
+    }
+}
+
+function saveHistory() {
+    try {
+        localStorage.setItem(historyStorageKey, JSON.stringify(sessionHistory));
+    } catch (_error) {
+        // История необязательна: если браузер запретил localStorage, аудит всё равно должен работать.
+    }
 }
 
 function renderHistory() {
@@ -607,16 +706,44 @@ function renderHistory() {
     }
 
     const rows = sessionHistory.map(item => `
-        <tr><td>${escapeHtml(item.file)}</td><td>${escapeHtml(item.score)}</td><td>${escapeHtml(item.risk)}</td><td>${item.findings}</td><td>${escapeHtml(item.date)}</td></tr>
+        <tr><td>${escapeHtml(item.file)}</td><td>${escapeHtml(item.score)}</td><td>${escapeHtml(item.readiness ?? '—')}%</td><td>${escapeHtml(item.risk)}</td><td>${item.findings}</td><td>${escapeHtml(item.date)}</td></tr>
     `).join('');
 
     setHtml('historyList', `
         <div class="table-wrap">
             <table class="audit-table">
-                <thead><tr><th>Документ</th><th>Индекс</th><th>Риск</th><th>Замечания</th><th>Дата</th></tr></thead>
+                <thead><tr><th>Документ</th><th>Индекс</th><th>Готовность</th><th>Риск</th><th>Замечания</th><th>Дата</th></tr></thead>
                 <tbody>${rows}</tbody>
             </table>
         </div>
+    `);
+}
+
+function renderComparison() {
+    if (sessionHistory.length < 2) {
+        setHtml('comparisonList', '<p class="muted">Сравнение появится после двух анализов в этой сессии или после повторного аудита исправленного ТЗ.</p>');
+        return;
+    }
+
+    const current = sessionHistory[0];
+    const previous = sessionHistory[1];
+    const readinessDelta = Number(current.readiness || 0) - Number(previous.readiness || 0);
+    const findingsDelta = Number(current.findings || 0) - Number(previous.findings || 0);
+    const direction = readinessDelta >= 0 ? 'улучшилась' : 'снизилась';
+    const riskClosed = findingsDelta < 0 ? `Закрыто замечаний: ${Math.abs(findingsDelta)}.` : findingsDelta > 0 ? `Новых замечаний: ${findingsDelta}.` : 'Количество замечаний не изменилось.';
+
+    setHtml('comparisonList', `
+        <article class="report-card">
+            <div class="readiness-badge ${readinessDelta >= 0 ? 'status-ready' : 'status-review'}">Динамика версии</div>
+            <h3>Готовность ${direction} на ${Math.abs(readinessDelta)} п.п.</h3>
+            <p>${escapeHtml(riskClosed)} Сравнение помогает показать заказчику, какие риски закрыты после правок и что осталось проблемным.</p>
+            <div class="report-grid">
+                <div><span>Предыдущая версия</span><strong>${escapeHtml(previous.readiness ?? '—')}%</strong></div>
+                <div><span>Текущая версия</span><strong>${escapeHtml(current.readiness ?? '—')}%</strong></div>
+                <div><span>Замечания было</span><strong>${escapeHtml(previous.findings ?? '—')}</strong></div>
+                <div><span>Замечания сейчас</span><strong>${escapeHtml(current.findings ?? '—')}</strong></div>
+            </div>
+        </article>
     `);
 }
 
@@ -659,6 +786,75 @@ function exportHtmlReport() {
     downloadBlob(html, 'ai-auditor-report.html', 'text/html');
 }
 
+function exportDocReport() {
+    if (!currentResults) {
+        showError('Сначала выполните анализ.', 'После анализа DOC-отчёт станет доступен для скачивания.');
+        return;
+    }
+
+    const summary = getSummary(currentResults);
+    const requirements = getRequirements(currentResults);
+    const findings = getFindings(currentResults);
+    const risks = currentResults.risks?.risks || [];
+    const tests = currentResults.tests?.tests || [];
+    const readiness = getReadiness(summary, findings, risks);
+    const improvements = buildImprovements(findings, requirements).slice(0, 8);
+    const content = `<!doctype html><html lang="ru"><meta charset="utf-8"><body>
+        <h1>AI Auditor: отчёт о готовности требований</h1>
+        <h2>${escapeHtml(readiness.status)} — ${escapeHtml(readiness.title)}</h2>
+        <p>${escapeHtml(readiness.text)}</p>
+        <h2>Метрики</h2>
+        <ul><li>Индекс качества: ${escapeHtml(summary.quality_score ?? currentResults.audit?.quality_score ?? '—')}</li><li>Готовность к разработке: ${getReadinessPercent(currentResults, summary)}%</li><li>Тестируемость: ${asPercent(summary.testability_percent)}</li><li>Покрытие: ${asPercent(summary.traceability_coverage)}</li></ul>
+        <h2>Топ-5 действий</h2><ol>${buildNextActions(summary, findings, risks, tests, requirements).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ol>
+        <h2>До / после</h2>${improvements.map(item => `<h3>${escapeHtml(item.id)}</h3><p><b>Было:</b> ${escapeHtml(item.original)}</p><p><b>Риск:</b> ${escapeHtml(item.source)}</p><p><b>Стало:</b> ${escapeHtml(item.improved)}</p>`).join('')}
+    </body></html>`;
+    downloadBlob(content, 'ai-auditor-report.doc', 'application/msword');
+}
+
+function toCsvValue(value) {
+    return `"${String(value ?? '').replaceAll('"', '""')}"`;
+}
+
+function exportMatrixCsv() {
+    if (!currentResults) {
+        showError('Сначала выполните анализ.', 'После анализа Excel-матрица станет доступна для скачивания.');
+        return;
+    }
+
+    const requirements = getRequirements(currentResults);
+    const findings = getFindings(currentResults);
+    const risks = currentResults.risks?.risks || [];
+    const tests = currentResults.tests?.tests || [];
+    const rows = [['ID', 'Требование', 'Тип', 'Замечания', 'Риски', 'Тесты', 'Статус']];
+    requirements.forEach(req => {
+        const reqFindings = findings.filter(item => JSON.stringify(item).includes(req.id));
+        const reqRisks = risks.filter(item => item.requirement_id === req.id);
+        const reqTests = tests.filter(item => item.requirement_id === req.id);
+        rows.push([req.id, req.text, req.type_label || classifyRequirement(req), reqFindings.length, reqRisks.length, reqTests.length, reqFindings.length || reqRisks.length ? 'Нужна доработка' : 'OK']);
+    });
+    downloadBlob(`\ufeff${rows.map(row => row.map(toCsvValue).join(';')).join('\n')}`, 'ai-auditor-matrix.csv', 'text/csv;charset=utf-8');
+}
+
+function exportTestsCsv() {
+    if (!currentResults) {
+        showError('Сначала выполните анализ.', 'После анализа CSV с тестами станет доступен для скачивания.');
+        return;
+    }
+
+    const tests = currentResults.tests?.tests || [];
+    const rows = [['ID', 'Requirement ID', 'Название', 'Описание', 'Ожидаемый результат', 'Приоритет']];
+    tests.forEach(test => rows.push([test.id, test.requirement_id, test.title, test.description, test.expected_result, priorityLabels[test.priority] || test.priority || 'Средний']));
+    downloadBlob(`\ufeff${rows.map(row => row.map(toCsvValue).join(';')).join('\n')}`, 'ai-auditor-tests.csv', 'text/csv;charset=utf-8');
+}
+
+function printReport() {
+    if (!currentResults) {
+        showError('Сначала выполните анализ.', 'После анализа можно распечатать отчёт или сохранить его как PDF через системное окно печати.');
+        return;
+    }
+    window.print();
+}
+
 function downloadBlob(content, filename, type) {
     const blob = new Blob([content], { type });
     const url = URL.createObjectURL(blob);
@@ -699,9 +895,14 @@ function bindTabs() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    loadHistory();
     $('uploadForm')?.addEventListener('submit', analyzeFile);
     $('exportBtn')?.addEventListener('click', exportResults);
     $('exportReportBtn')?.addEventListener('click', exportHtmlReport);
+    $('printReportBtn')?.addEventListener('click', printReport);
+    $('exportDocBtn')?.addEventListener('click', exportDocReport);
+    $('exportMatrixBtn')?.addEventListener('click', exportMatrixCsv);
+    $('exportTestsBtn')?.addEventListener('click', exportTestsCsv);
     $('demoBtn')?.addEventListener('click', runDemoAudit);
     document.addEventListener('click', event => {
         const button = event.target.closest('[data-copy]');
@@ -711,4 +912,5 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     bindTabs();
     renderHistory();
+    renderComparison();
 });

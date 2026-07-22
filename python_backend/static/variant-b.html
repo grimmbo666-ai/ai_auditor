@@ -62,6 +62,7 @@
                     <button type="button" class="secondary" id="exportBtn">Экспорт JSON</button>
                     <button type="button" class="secondary" id="demoBtn">Попробовать на демо-ТЗ</button>
                 </div>
+                <div id="errorBox" class="error-box" role="alert"></div>
                 <p class="muted" style="margin-top: 18px">Уровень риска: <strong id="riskLevel">—</strong><br>Тестируемость: <strong id="testability">0%</strong></p>
                 <div class="what-you-get">
                     <h4>Что получите после анализа</h4>
@@ -94,6 +95,10 @@
                 </div>
                 <div class="button-row">
                     <button type="button" class="secondary" id="exportReportBtn">Скачать HTML-отчёт</button>
+                    <button type="button" class="secondary" id="printReportBtn">Печать / PDF</button>
+                    <button type="button" class="secondary" id="exportDocBtn">DOC-отчёт</button>
+                    <button type="button" class="secondary" id="exportMatrixBtn">Excel-матрица</button>
+                    <button type="button" class="secondary" id="exportTestsBtn">CSV тесты</button>
                 </div>
             </div>
 
@@ -122,6 +127,7 @@
                 <button data-tab-target="matrix">Матрица</button>
                 <button data-tab-target="traceability">Трассировка</button>
                 <button data-tab-target="history">История</button>
+                <button data-tab-target="comparison">Сравнение</button>
             </div>
 
             <div class="tab-panel" data-tab-panel="report" id="reportList"></div>
@@ -134,6 +140,7 @@
             <div class="tab-panel" data-tab-panel="matrix" id="matrixList"></div>
             <div class="tab-panel" data-tab-panel="traceability" id="traceabilityList"></div>
             <div class="tab-panel" data-tab-panel="history" id="historyList"></div>
+            <div class="tab-panel" data-tab-panel="comparison" id="comparisonList"></div>
         </section>
     </main>
 

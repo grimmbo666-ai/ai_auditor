@@ -367,6 +367,27 @@ button.secondary,
     color: var(--accent);
 }
 
+.error-box {
+    display: none;
+    margin-top: 16px;
+    padding: 14px 16px;
+    border: 1px solid color-mix(in srgb, var(--red) 55%, var(--line));
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--red) 14%, var(--panel));
+    color: var(--text);
+}
+
+.error-box strong {
+    display: block;
+    color: #fca5a5;
+}
+
+.error-box p {
+    margin: 6px 0 0;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
 .loading {
     display: none;
     place-items: center;
@@ -720,6 +741,44 @@ button.secondary,
 .theme-dark .nav-links a,
 .theme-dark .tabs button {
     background: rgba(17, 28, 46, 0.82);
+}
+
+@media print {
+    body {
+        background: #fff;
+        color: #111827;
+    }
+
+    .topbar,
+    .hero,
+    .tabs,
+    .button-row,
+    .empty-state,
+    .loading {
+        display: none !important;
+    }
+
+    .app-shell {
+        width: 100%;
+        padding: 0;
+    }
+
+    .results,
+    .tab-panel,
+    .tab-panel.active {
+        display: block !important;
+    }
+
+    .executive-summary,
+    .next-actions,
+    .report-card,
+    .result-card,
+    .before-after-card,
+    .table-wrap {
+        box-shadow: none;
+        break-inside: avoid;
+        border-color: #d1d5db;
+    }
 }
 
 .theme-warm {
