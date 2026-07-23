@@ -40,6 +40,24 @@ def get_user_data_dir() -> Path:
 
 BASE_DIR = get_resource_dir()
 USER_DATA_DIR = get_user_data_dir()
+PROJECT_ROOT = BASE_DIR.parent if BASE_DIR.name == "python_backend" else BASE_DIR
+VERSION_PATH = PROJECT_ROOT / "version.json"
+
+
+def get_app_version() -> Dict[str, str]:
+    default_version = {
+        "name": "AI Auditor",
+        "version": "1.0.0-mvp",
+        "channel": "mvp",
+        "release_date": "2026-07-23",
+        "ui": "Variant B",
+    }
+    if VERSION_PATH.exists():
+        try:
+            return {**default_version, **json.loads(VERSION_PATH.read_text(encoding="utf-8-sig"))}
+        except Exception as exc:
+            print(f"[VERSION] Failed to read {VERSION_PATH}: {exc}")
+    return default_version
 
 
 app = FastAPI(title="AI Auditor API", version="1.0.0")
@@ -77,6 +95,11 @@ init_db()
 @app.get("/api/health")
 def health_check():
     return {"status": "ok"}
+
+
+@app.get("/api/version")
+def version_check():
+    return get_app_version()
 
 @app.post("/api/analyze")
 async def analyze_document(file: UploadFile = File(...)):

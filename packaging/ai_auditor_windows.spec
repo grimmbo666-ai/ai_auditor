@@ -8,6 +8,7 @@ backend_dir = project_root / "python_backend"
 datas = [
     (str(backend_dir / "static"), "static"),
     (str(backend_dir / "templates"), "templates"),
+    (str(project_root / "version.json"), "."),
 ]
 
 hiddenimports = [
