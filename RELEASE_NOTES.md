@@ -22,7 +22,7 @@
 - Backend-валидация загрузок: только PDF, DOCX и TXT до 25 МБ.
 - Понятное сообщение для PDF без текстового слоя: сканированные PDF нужно распознать через OCR или сохранить как DOCX/TXT.
 - Локальная backend-политика: API привязан к loopback-сценарию, CORS разрешён только для `127.0.0.1:8010` и `localhost:8010`.
-- Локальная диагностика: `/api/diagnostics` и файл логов `%LOCALAPPDATA%\AI Auditor\logs\ai_auditor.log`.
+- Локальная диагностика: кнопка `Диагностика` в интерфейсе, `/api/diagnostics` и файл логов `%LOCALAPPDATA%\AI Auditor\logs\ai_auditor.log`.
 - Portable `AI Auditor.exe`.
 - Windows installer `AI-Auditor-Setup-1.0.0.exe`.
 - Start Menu helper `Uninstall AI Auditor` для удаления MVP-установки и ярлыков.
@@ -39,6 +39,7 @@
 - ZIP-пакет аудита генерируется и содержит 6 рабочих артефактов.
 - Packaged `AI Auditor.exe` отвечает на `/api/health`.
 - `/api/diagnostics` возвращает runtime-пути и состояние без содержимого документов.
+- Кнопка `Диагностика` показывает и копирует безопасные данные поддержки без содержимого документов.
 - Backend возвращает HTTP 400 для неподдерживаемого расширения и HTTP 413 для файла больше 25 МБ.
 - Backend возвращает HTTP 422 и понятное сообщение для пустых документов и PDF без извлекаемого текста.
 - Backend отклоняет нелокальный `Host` header и не выдаёт CORS-разрешение для внешнего origin.

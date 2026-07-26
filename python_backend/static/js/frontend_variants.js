@@ -1,5 +1,6 @@
 let currentResults = null;
 let currentSourceFile = null;
+let lastDiagnosticsText = '';
 let sessionHistory = [];
 const historyStorageKey = 'aiAuditor.history.v1';
 const maxUploadSizeBytes = 25 * 1024 * 1024;
@@ -940,6 +941,81 @@ function downloadBlob(content, filename, type) {
     URL.revokeObjectURL(url);
 }
 
+async function showDiagnostics() {
+    clearError();
+    const panel = $('diagnosticsPanel');
+    const summary = $('diagnosticsSummary');
+    const raw = $('diagnosticsRaw');
+    if (!panel || !summary || !raw) {
+        return;
+    }
+
+    panel.style.display = 'block';
+    summary.innerHTML = '<div class="diagnostics-item"><span>Статус</span><strong>Загружаю...</strong></div>';
+    raw.textContent = '';
+
+    try {
+        const response = await fetch('/api/diagnostics', { method: 'GET' });
+        if (!response.ok) {
+            throw new Error(await response.text());
+        }
+        const diagnostics = await response.json();
+        const version = diagnostics.version || {};
+        const safeDiagnostics = {
+            app: version.name || 'AI Auditor',
+            version: version.version || 'unknown',
+            channel: version.channel || 'unknown',
+            ui: version.ui || 'Variant B',
+            desktop_mode: diagnostics.desktop_mode === true,
+            user_data_dir: diagnostics.user_data_dir || '',
+            log_dir: diagnostics.log_dir || '',
+            database_exists: diagnostics.database?.exists === true,
+            exports_dir_exists: diagnostics.exports_dir?.exists === true,
+            cors_allowed_origins: diagnostics.cors_allowed_origins || [],
+            trusted_hosts: diagnostics.trusted_hosts || []
+        };
+
+        lastDiagnosticsText = JSON.stringify(safeDiagnostics, null, 2);
+        summary.innerHTML = renderDiagnosticsSummary(safeDiagnostics);
+        raw.textContent = lastDiagnosticsText;
+    } catch (error) {
+        lastDiagnosticsText = '';
+        summary.innerHTML = '<div class="diagnostics-item diagnostics-item--error"><span>Статус</span><strong>Ошибка диагностики</strong></div>';
+        raw.textContent = error?.message || 'Не удалось получить диагностику.';
+    }
+}
+
+function renderDiagnosticsSummary(data) {
+    const items = [
+        ['Версия', `${data.version} (${data.channel})`],
+        ['Интерфейс', data.ui],
+        ['Desktop mode', data.desktop_mode ? 'Да' : 'Нет'],
+        ['Данные', data.user_data_dir || '—'],
+        ['Логи', data.log_dir || '—'],
+        ['База истории', data.database_exists ? 'Найдена' : 'Не найдена'],
+        ['Экспорты', data.exports_dir_exists ? 'Папка есть' : 'Папки нет']
+    ];
+
+    return items.map(([label, value]) => `
+        <div class="diagnostics-item">
+            <span>${escapeHtml(label)}</span>
+            <strong>${escapeHtml(value)}</strong>
+        </div>
+    `).join('');
+}
+
+function hideDiagnostics() {
+    hide('diagnosticsPanel');
+}
+
+function copyDiagnostics() {
+    if (!lastDiagnosticsText) {
+        showError('Диагностика ещё не загружена.', 'Нажмите “Диагностика”, затем повторите копирование.');
+        return;
+    }
+    copyText(lastDiagnosticsText);
+}
+
 function copyText(text) {
     if (navigator.clipboard?.writeText) {
         navigator.clipboard.writeText(text).then(() => alert('Текст скопирован.'));
@@ -981,6 +1057,9 @@ document.addEventListener('DOMContentLoaded', () => {
     $('exportMatrixBtn')?.addEventListener('click', exportMatrixCsv);
     $('exportTestsBtn')?.addEventListener('click', exportTestsCsv);
     $('demoBtn')?.addEventListener('click', runDemoAudit);
+    $('diagnosticsBtn')?.addEventListener('click', showDiagnostics);
+    $('copyDiagnosticsBtn')?.addEventListener('click', copyDiagnostics);
+    $('hideDiagnosticsBtn')?.addEventListener('click', hideDiagnostics);
     document.addEventListener('click', event => {
         const button = event.target.closest('[data-copy]');
         if (button) {

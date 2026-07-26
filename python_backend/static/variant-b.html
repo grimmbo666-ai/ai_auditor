@@ -20,6 +20,7 @@
                 <a class="active" href="/">Консоль</a>
                 <a href="#results">Отчёт</a>
                 <a href="#historyList">История</a>
+                <button type="button" id="diagnosticsBtn" class="nav-button">Диагностика</button>
             </div>
         </nav>
 
@@ -85,6 +86,21 @@
         <section id="emptyState" class="empty-state">
             <h3>Ожидаю документ</h3>
             <p class="muted">Загрузите документ, чтобы получить русскоязычный отчёт для аналитика, QA, архитектора и руководителя проекта.</p>
+        </section>
+
+        <section id="diagnosticsPanel" class="diagnostics-panel" aria-live="polite">
+            <div class="section-title">
+                <div>
+                    <h3>Диагностика приложения</h3>
+                    <p class="muted">Без текста документов: версия, режим запуска, папки данных и логов для поддержки.</p>
+                </div>
+                <div class="button-row">
+                    <button type="button" class="secondary" id="copyDiagnosticsBtn">Скопировать</button>
+                    <button type="button" class="secondary" id="hideDiagnosticsBtn">Скрыть</button>
+                </div>
+            </div>
+            <div id="diagnosticsSummary" class="diagnostics-grid"></div>
+            <pre id="diagnosticsRaw" class="diagnostics-raw"></pre>
         </section>
 
         <section id="results" class="results">
