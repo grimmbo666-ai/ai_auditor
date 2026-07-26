@@ -20,6 +20,7 @@
                 <a class="active" href="/">Консоль</a>
                 <a href="#results">Отчёт</a>
                 <a href="#historyList">История</a>
+                <button type="button" id="quickStartBtn" class="nav-button">Быстрый старт</button>
                 <button type="button" id="diagnosticsBtn" class="nav-button">Диагностика</button>
             </div>
         </nav>
@@ -86,6 +87,52 @@
         <section id="emptyState" class="empty-state">
             <h3>Ожидаю документ</h3>
             <p class="muted">Загрузите документ, чтобы получить русскоязычный отчёт для аналитика, QA, архитектора и руководителя проекта.</p>
+        </section>
+
+        <section id="quickStartPanel" class="quick-start-panel" aria-live="polite">
+            <div class="section-title">
+                <div>
+                    <h3>Быстрый старт</h3>
+                    <p class="muted">Короткая инструкция для первого запуска, проверки ценности и обращения в поддержку.</p>
+                </div>
+                <button type="button" class="secondary" id="hideQuickStartBtn">Скрыть</button>
+            </div>
+            <div class="quick-start-grid">
+                <article class="quick-start-card">
+                    <span class="quick-start-step">1</span>
+                    <h4>Загрузите документ</h4>
+                    <p>Поддерживаются PDF, DOCX и TXT до 25 МБ. Для лучшего результата используйте ТЗ с выделяемым текстом и структурой разделов.</p>
+                </article>
+                <article class="quick-start-card">
+                    <span class="quick-start-step">2</span>
+                    <h4>Запустите аудит</h4>
+                    <p>AI Auditor покажет готовность требований, риски для сроков и бюджета, замечания, тест-кейсы и матрицу трассировки.</p>
+                </article>
+                <article class="quick-start-card">
+                    <span class="quick-start-step">3</span>
+                    <h4>Сохраните артефакты</h4>
+                    <p>Скачайте HTML/PDF-отчёт, исправленное ТЗ DOCX или ZIP-пакет аудита для BA, QA, PM и команды разработки.</p>
+                </article>
+                <article class="quick-start-card">
+                    <span class="quick-start-step">4</span>
+                    <h4>Повторите после правок</h4>
+                    <p>После доработки требований запустите аудит повторно и сравните качество, тестируемость и количество рисков.</p>
+                </article>
+            </div>
+            <div class="quick-start-notes">
+                <div>
+                    <strong>Конфиденциальность</strong>
+                    <p>Приложение работает локально на Windows: документы не отправляются во внешний сервис. История и логи находятся в профиле текущего пользователя.</p>
+                </div>
+                <div>
+                    <strong>PDF-сканы</strong>
+                    <p>Если PDF состоит из изображений без текстового слоя, сначала распознайте его через OCR или сохраните документ как DOCX/TXT.</p>
+                </div>
+                <div>
+                    <strong>Поддержка</strong>
+                    <p>Нажмите “Диагностика”, чтобы скопировать безопасные данные: версию, режим запуска, папки данных и логов без содержимого документов.</p>
+                </div>
+            </div>
         </section>
 
         <section id="diagnosticsPanel" class="diagnostics-panel" aria-live="polite">

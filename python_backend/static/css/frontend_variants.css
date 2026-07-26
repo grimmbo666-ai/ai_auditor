@@ -750,7 +750,8 @@ button.secondary,
 .severity-medium, .severity-warning { border-left-color: var(--yellow); }
 .severity-low, .severity-info { border-left-color: var(--accent-2); }
 
-.diagnostics-panel {
+.diagnostics-panel,
+.quick-start-panel {
     display: none;
     margin: 24px 0;
     padding: 24px;
@@ -807,6 +808,62 @@ button.secondary,
     background: rgba(0, 0, 0, 0.18);
     color: var(--text);
     white-space: pre-wrap;
+}
+
+.quick-start-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 18px;
+}
+
+.quick-start-card,
+.quick-start-notes > div {
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--panel-soft) 72%, transparent);
+}
+
+.quick-start-card {
+    padding: 18px;
+}
+
+.quick-start-step {
+    display: inline-grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    font-weight: 900;
+}
+
+.quick-start-card h4,
+.quick-start-card p,
+.quick-start-notes p {
+    margin: 10px 0 0;
+}
+
+.quick-start-card p,
+.quick-start-notes p {
+    color: var(--muted);
+    line-height: 1.55;
+}
+
+.quick-start-notes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 14px;
+}
+
+.quick-start-notes > div {
+    padding: 16px;
+}
+
+.quick-start-notes strong {
+    color: var(--text);
 }
 
 .layout-command .hero {
@@ -879,6 +936,7 @@ button.secondary,
     .button-row,
     .empty-state,
     .diagnostics-panel,
+    .quick-start-panel,
     .loading {
         display: none !important;
     }
@@ -960,6 +1018,8 @@ button.secondary,
     .report-grid,
     .business-risk-grid,
     .value-strip,
+    .quick-start-grid,
+    .quick-start-notes,
     .before-after-card {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -984,6 +1044,8 @@ button.secondary,
     .report-grid,
     .business-risk-grid,
     .value-strip,
+    .quick-start-grid,
+    .quick-start-notes,
     .before-after-card {
         grid-template-columns: 1fr;
     }

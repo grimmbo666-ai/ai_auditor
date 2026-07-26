@@ -1008,6 +1008,20 @@ function hideDiagnostics() {
     hide('diagnosticsPanel');
 }
 
+function showQuickStart() {
+    clearError();
+    const panel = $('quickStartPanel');
+    if (!panel) {
+        return;
+    }
+    panel.style.display = 'block';
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function hideQuickStart() {
+    hide('quickStartPanel');
+}
+
 function copyDiagnostics() {
     if (!lastDiagnosticsText) {
         showError('Диагностика ещё не загружена.', 'Нажмите “Диагностика”, затем повторите копирование.');
@@ -1057,6 +1071,8 @@ document.addEventListener('DOMContentLoaded', () => {
     $('exportMatrixBtn')?.addEventListener('click', exportMatrixCsv);
     $('exportTestsBtn')?.addEventListener('click', exportTestsCsv);
     $('demoBtn')?.addEventListener('click', runDemoAudit);
+    $('quickStartBtn')?.addEventListener('click', showQuickStart);
+    $('hideQuickStartBtn')?.addEventListener('click', hideQuickStart);
     $('diagnosticsBtn')?.addEventListener('click', showDiagnostics);
     $('copyDiagnosticsBtn')?.addEventListener('click', copyDiagnostics);
     $('hideDiagnosticsBtn')?.addEventListener('click', hideDiagnostics);
