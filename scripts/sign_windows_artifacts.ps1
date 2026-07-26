@@ -1,0 +1,84 @@
+﻿param(
+    [string]$PortableExePath,
+    [string]$InstallerExePath,
+    [string]$PfxPath = $env:AI_AUDITOR_SIGNING_PFX,
+    [string]$PfxPassword = $env:AI_AUDITOR_SIGNING_PASSWORD,
+    [string]$CertificateThumbprint = $env:AI_AUDITOR_SIGNING_THUMBPRINT,
+    [string]$TimestampUrl = $(if ($env:AI_AUDITOR_TIMESTAMP_URL) { $env:AI_AUDITOR_TIMESTAMP_URL } else { "http://timestamp.digicert.com" })
+)
+
+$ErrorActionPreference = "Stop"
+
+$ProjectRoot = Resolve-Path "$PSScriptRoot\.."
+
+if (-not $PortableExePath) {
+    $PortableExePath = Join-Path $ProjectRoot "dist\AI Auditor.exe"
+}
+
+if (-not $InstallerExePath) {
+    $InstallerExePath = Join-Path $ProjectRoot "dist\installer\AI-Auditor-Setup-1.0.0.exe"
+}
+
+function Find-SignTool {
+    $command = Get-Command "signtool.exe" -ErrorAction SilentlyContinue
+    if ($command) {
+        return $command.Source
+    }
+
+    $windowsKits = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
+    if (Test-Path $windowsKits) {
+        $candidate = Get-ChildItem -Path $windowsKits -Filter "signtool.exe" -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match "\\x64\\signtool\.exe$" } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+        if ($candidate) {
+            return $candidate.FullName
+        }
+    }
+
+    throw "signtool.exe was not found. Install Windows SDK or add signtool.exe to PATH."
+}
+
+function Assert-FileExists([string]$Path, [string]$Label) {
+    if (-not (Test-Path -LiteralPath $Path)) {
+        throw "$Label not found: $Path"
+    }
+}
+
+function Invoke-SignTool([string]$FilePath) {
+    Write-Host "Signing: $FilePath" -ForegroundColor Cyan
+
+    if ($PfxPath) {
+        Assert-FileExists $PfxPath "PFX certificate"
+        $args = @("sign", "/fd", "SHA256", "/td", "SHA256", "/tr", $TimestampUrl, "/f", $PfxPath)
+        if ($PfxPassword) {
+            $args += @("/p", $PfxPassword)
+        }
+        $args += $FilePath
+    } elseif ($CertificateThumbprint) {
+        $args = @("sign", "/fd", "SHA256", "/td", "SHA256", "/tr", $TimestampUrl, "/sha1", $CertificateThumbprint, $FilePath)
+    } else {
+        throw "No signing certificate configured. Set AI_AUDITOR_SIGNING_PFX or AI_AUDITOR_SIGNING_THUMBPRINT."
+    }
+
+    & $SignTool @args
+    if ($LASTEXITCODE -ne 0) {
+        throw "signtool sign failed for $FilePath with exit code $LASTEXITCODE"
+    }
+
+    & $SignTool verify /pa /v $FilePath
+    if ($LASTEXITCODE -ne 0) {
+        throw "signtool verify failed for $FilePath with exit code $LASTEXITCODE"
+    }
+}
+
+$SignTool = Find-SignTool
+Write-Host "Using signtool: $SignTool" -ForegroundColor DarkGray
+
+Assert-FileExists $PortableExePath "Portable executable"
+Assert-FileExists $InstallerExePath "Installer executable"
+
+Invoke-SignTool $PortableExePath
+Invoke-SignTool $InstallerExePath
+
+Write-Host "Windows artifacts signed and verified." -ForegroundColor Green

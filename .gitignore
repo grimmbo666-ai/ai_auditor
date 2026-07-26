@@ -91,3 +91,7 @@ python_backend/uploads/
 
 # Executables
 *.exe
+
+# Code-signing secrets
+*.pfx
+*.p12

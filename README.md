@@ -39,6 +39,8 @@ cd C:\ai_auditor
 Если Inno Setup не установлен, скрипт автоматически соберёт per-user установщик через встроенный Windows IExpress.
 Он установит приложение в `%LOCALAPPDATA%\Programs\AI Auditor`, добавит ярлык в меню «Пуск» и на рабочий стол.
 
+Для подписанных релизов настройте настоящий code-signing сертификат и включите optional signing hook. См. `docs\CODE_SIGNING.md`.
+
 ## Runtime-данные
 
 Приложение хранит локальную историю backend в профиле пользователя:

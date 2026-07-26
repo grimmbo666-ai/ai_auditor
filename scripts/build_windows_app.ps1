@@ -5,6 +5,7 @@ $BackendDir = Join-Path $ProjectRoot "python_backend"
 $VenvPython = Join-Path $BackendDir "venv\Scripts\python.exe"
 $SpecFile = Join-Path $ProjectRoot "packaging\ai_auditor_windows.spec"
 $InstallerScript = Join-Path $ProjectRoot "packaging\installer.iss"
+$InstallerExePath = Join-Path $ProjectRoot "dist\installer\AI-Auditor-Setup-1.0.0.exe"
 
 if (-not (Test-Path $VenvPython)) {
     throw "Python venv not found: $VenvPython. Install backend dependencies first."
@@ -42,4 +43,14 @@ if ($Inno) {
     Write-Host "The portable app executable is ready at: $ExePath" -ForegroundColor Green
     Write-Host "Building fallback per-user installer with Windows IExpress..." -ForegroundColor Cyan
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ProjectRoot\scripts\build_iexpress_installer.ps1"
+}
+
+if ($env:AI_AUDITOR_SIGNING_ENABLED -eq "1") {
+    Write-Host "Signing Windows artifacts..." -ForegroundColor Cyan
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ProjectRoot\scripts\sign_windows_artifacts.ps1" -PortableExePath $ExePath -InstallerExePath $InstallerExePath
+    if ($LASTEXITCODE -ne 0) {
+        throw "Code signing failed with exit code $LASTEXITCODE. Check certificate configuration and signtool output."
+    }
+} else {
+    Write-Host "Skipping code signing. Set AI_AUDITOR_SIGNING_ENABLED=1 and configure a real code-signing certificate to sign release artifacts." -ForegroundColor Yellow
 }

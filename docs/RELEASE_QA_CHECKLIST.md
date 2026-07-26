@@ -24,6 +24,13 @@
   - `AI.Auditor.exe`
   - `checksums.txt`
   - `RELEASE_NOTES.md`
+- Если релиз подписан code-signing сертификатом, проверить подпись:
+
+```powershell
+signtool verify /pa /v .\AI.Auditor.exe
+signtool verify /pa /v .\AI-Auditor-Setup-1.0.0.exe
+```
+
 - Проверить SHA256:
 
 ```powershell
@@ -50,7 +57,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\smoke_test_rel
 ## 3. Проверка установки через installer
 
 - Запустить `AI-Auditor-Setup-1.0.0.exe`.
-- Если Windows показывает предупреждение неизвестного издателя, выбрать `Подробнее` -> `Выполнить в любом случае`.
+- Если релиз не подписан и Windows показывает предупреждение неизвестного издателя, выбрать `Подробнее` -> `Выполнить в любом случае`.
+- Если релиз подписан, убедиться, что Windows показывает ожидаемого издателя сертификата.
 - Убедиться, что появилась папка:
 
 ```text
