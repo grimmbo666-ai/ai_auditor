@@ -19,6 +19,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\smoke_test_rel
 
 Script проверяет локальные release artifacts, SHA256 из `checksums.txt`, portable launch, `/api/health`, `/api/diagnostics`, CORS/Host hardening и upload validation. Он тестирует portable `dist\AI Auditor.exe` и не запускает installer.
 
+Для проверки скачанных GitHub Release assets можно передать явные пути:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\smoke_test_release.ps1 -PortableExePath C:\Temp\ai-auditor-release\AI.Auditor.exe -InstallerExePath C:\Temp\ai-auditor-release\AI-Auditor-Setup-1.0.0.exe -ChecksumsFilePath C:\Temp\ai-auditor-release\checksums.txt
+```
+
 ## Что приложить к GitHub Release
 
 - `AI.Auditor.exe`

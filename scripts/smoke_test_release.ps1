@@ -1,9 +1,15 @@
+param(
+    [string]$PortableExePath,
+    [string]$InstallerExePath,
+    [string]$ChecksumsFilePath
+)
+
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Resolve-Path "$PSScriptRoot\.."
-$PortableExe = Join-Path $ProjectRoot "dist\AI Auditor.exe"
-$InstallerExe = Join-Path $ProjectRoot "dist\installer\AI-Auditor-Setup-1.0.0.exe"
-$ChecksumsFile = Join-Path $ProjectRoot "release\AI-Auditor-1.0.0-MVP\checksums.txt"
+$PortableExe = if ($PortableExePath) { $PortableExePath } else { Join-Path $ProjectRoot "dist\AI Auditor.exe" }
+$InstallerExe = if ($InstallerExePath) { $InstallerExePath } else { Join-Path $ProjectRoot "dist\installer\AI-Auditor-Setup-1.0.0.exe" }
+$ChecksumsFile = if ($ChecksumsFilePath) { $ChecksumsFilePath } else { Join-Path $ProjectRoot "release\AI-Auditor-1.0.0-MVP\checksums.txt" }
 $BaseUrl = "http://127.0.0.1:8010"
 $HealthUrl = "$BaseUrl/api/health"
 $DiagnosticsUrl = "$BaseUrl/api/diagnostics"

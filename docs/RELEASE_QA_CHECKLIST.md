@@ -41,6 +41,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\smoke_test_rel
 
 Smoke-test проверяет SHA256, запуск portable `.exe`, `/api/health`, `/api/diagnostics`, CORS/Host hardening и upload validation. Перед запуском закрыть уже работающий AI Auditor на порту `8010`, чтобы script мог остановить только тот процесс, который запустил сам.
 
+Для проверки уже опубликованных GitHub Release assets скачать `AI.Auditor.exe`, `AI-Auditor-Setup-1.0.0.exe` и `checksums.txt` в одну временную папку и запустить:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\smoke_test_release.ps1 -PortableExePath C:\Temp\ai-auditor-release\AI.Auditor.exe -InstallerExePath C:\Temp\ai-auditor-release\AI-Auditor-Setup-1.0.0.exe -ChecksumsFilePath C:\Temp\ai-auditor-release\checksums.txt
+```
+
 ## 3. Проверка установки через installer
 
 - Запустить `AI-Auditor-Setup-1.0.0.exe`.
