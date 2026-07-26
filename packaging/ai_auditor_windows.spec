@@ -34,6 +34,7 @@ hiddenimports = [
     "auditor.report_generator",
     "auditor.templates_manager",
     "auditor.fixed_doc_generator",
+    "auditor.deliverables_generator",
     "auditor.traceability_matrix",
     "auditor.test_generator",
     "auditor.risk_analyzer",

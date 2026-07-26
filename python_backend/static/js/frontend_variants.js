@@ -1,4 +1,5 @@
 let currentResults = null;
+let currentSourceFile = null;
 let sessionHistory = [];
 const historyStorageKey = 'aiAuditor.history.v1';
 const maxUploadSizeBytes = 25 * 1024 * 1024;
@@ -328,6 +329,7 @@ async function analyzeFile(event) {
         showError('Выберите файл для анализа.', 'Поддерживаются PDF, DOCX и TXT.');
         return;
     }
+    currentSourceFile = file;
 
     if (file.size > maxUploadSizeBytes) {
         showError('Файл слишком большой', 'Для стабильной локальной проверки загрузите файл до 25 МБ или сохраните ключевые разделы в отдельный документ.');
@@ -368,6 +370,7 @@ async function analyzeFile(event) {
 function runDemoAudit() {
     clearError();
     hide('emptyState');
+    currentSourceFile = null;
     currentResults = typeof structuredClone === 'function' ? structuredClone(demoData) : JSON.parse(JSON.stringify(demoData));
     applyAnalysis(currentResults);
 }
@@ -847,6 +850,52 @@ function exportTestsCsv() {
     downloadBlob(`\ufeff${rows.map(row => row.map(toCsvValue).join(';')).join('\n')}`, 'ai-auditor-tests.csv', 'text/csv;charset=utf-8');
 }
 
+async function downloadServerDeliverable(endpoint, fallbackFilename, label) {
+    if (!currentResults) {
+        showError('Сначала выполните анализ.', `После анализа можно скачать ${label}.`);
+        return;
+    }
+    if (!currentSourceFile) {
+        showError('Для демо недоступно скачивание файла.', 'Загрузите реальный PDF, DOCX или TXT, затем повторите анализ и скачайте рабочие артефакты.');
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', currentSourceFile);
+    formData.append('analysis_json', JSON.stringify(currentResults));
+
+    clearError();
+    show('loading', 'grid');
+    setText('statusText', `Формирую ${label}...`);
+
+    try {
+        const response = await fetch(endpoint, {
+            method: 'POST',
+            body: formData
+        });
+        if (!response.ok) {
+            throw new Error(await response.text());
+        }
+        const blob = await response.blob();
+        const disposition = response.headers.get('content-disposition') || '';
+        const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
+        const filename = match ? decodeURIComponent(match[1].replaceAll('"', '')) : fallbackFilename;
+        downloadBlob(blob, filename, blob.type || 'application/octet-stream');
+    } catch (error) {
+        showError(`Не удалось сформировать ${label}.`, error?.message || 'Попробуйте повторить экспорт после нового анализа.');
+    } finally {
+        hide('loading');
+    }
+}
+
+function downloadCorrectedDocx() {
+    downloadServerDeliverable('/api/deliverables/corrected-docx', 'ai-auditor-corrected-requirements.docx', 'исправленное ТЗ');
+}
+
+function downloadDeliverablesZip() {
+    downloadServerDeliverable('/api/deliverables/package', 'ai-auditor-deliverables.zip', 'пакет аудита ZIP');
+}
+
 function printReport() {
     if (!currentResults) {
         showError('Сначала выполните анализ.', 'После анализа можно распечатать отчёт или сохранить его как PDF через системное окно печати.');
@@ -856,7 +905,7 @@ function printReport() {
 }
 
 function downloadBlob(content, filename, type) {
-    const blob = new Blob([content], { type });
+    const blob = content instanceof Blob ? content : new Blob([content], { type });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -901,6 +950,8 @@ document.addEventListener('DOMContentLoaded', () => {
     $('exportReportBtn')?.addEventListener('click', exportHtmlReport);
     $('printReportBtn')?.addEventListener('click', printReport);
     $('exportDocBtn')?.addEventListener('click', exportDocReport);
+    $('correctedDocBtn')?.addEventListener('click', downloadCorrectedDocx);
+    $('deliverablesZipBtn')?.addEventListener('click', downloadDeliverablesZip);
     $('exportMatrixBtn')?.addEventListener('click', exportMatrixCsv);
     $('exportTestsBtn')?.addEventListener('click', exportTestsCsv);
     $('demoBtn')?.addEventListener('click', runDemoAudit);

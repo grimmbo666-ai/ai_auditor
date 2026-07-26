@@ -10,6 +10,7 @@ from pathlib import Path
 import json
 import io
 import sys
+import zipfile
 from typing import Dict, List
 
 from auditor.parser import DocumentParser
@@ -19,6 +20,7 @@ from auditor.diff_checker import compare_documents
 from auditor.report_generator import PDFReportGenerator
 from auditor.templates_manager import templates_manager
 from auditor.fixed_doc_generator import SmartFixedDocumentGenerator
+from auditor.deliverables_generator import deliverables_generator, safe_filename
 
 def get_resource_dir() -> Path:
     """Return the directory that contains bundled/static backend resources."""
@@ -58,6 +60,12 @@ def get_app_version() -> Dict[str, str]:
         except Exception as exc:
             print(f"[VERSION] Failed to read {VERSION_PATH}: {exc}")
     return default_version
+
+
+def parse_json_form(value: str, default: Dict | None = None) -> Dict:
+    if not value:
+        return default or {}
+    return json.loads(value.lstrip("\ufeff"))
 
 
 app = FastAPI(title="AI Auditor API", version="1.0.0")
@@ -317,6 +325,73 @@ async def generate_fixed_document(file: UploadFile = File(...), issues_json: str
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/deliverables/corrected-docx")
+async def generate_corrected_docx(file: UploadFile = File(...), analysis_json: str = Form("")):
+    print(f"[DELIVERABLES] Generating corrected DOCX for: {file.filename}")
+    tmp_path = None
+    try:
+        analysis = parse_json_form(analysis_json, {"file_name": file.filename})
+        analysis.setdefault("file_name", file.filename)
+
+        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as tmp:
+            tmp.write(await file.read())
+            tmp_path = tmp.name
+
+        parser = DocumentParser()
+        doc_data = parser.parse(tmp_path)
+        original_text = doc_data.get("text", "")
+
+        export_dir = USER_DATA_DIR / "exports"
+        export_dir.mkdir(parents=True, exist_ok=True)
+        base_name = safe_filename(file.filename, "requirements")
+        output_path = export_dir / f"{base_name}_corrected_ai_auditor.docx"
+        deliverables_generator.build_corrected_docx(original_text, analysis, output_path)
+
+        return FileResponse(
+            output_path,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            filename=output_path.name,
+        )
+    except Exception as e:
+        print(f"[DELIVERABLES] Corrected DOCX error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+
+
+@app.post("/api/deliverables/package")
+async def generate_deliverables_package(file: UploadFile = File(...), analysis_json: str = Form("")):
+    print(f"[DELIVERABLES] Generating ZIP package for: {file.filename}")
+    tmp_path = None
+    try:
+        analysis = parse_json_form(analysis_json, {"file_name": file.filename})
+        analysis.setdefault("file_name", file.filename)
+
+        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as tmp:
+            tmp.write(await file.read())
+            tmp_path = tmp.name
+
+        parser = DocumentParser()
+        doc_data = parser.parse(tmp_path)
+        original_text = doc_data.get("text", "")
+
+        export_dir = USER_DATA_DIR / "exports"
+        export_dir.mkdir(parents=True, exist_ok=True)
+        base_name = safe_filename(file.filename, "requirements")
+        output_path = export_dir / f"{base_name}_ai_auditor_package.zip"
+        deliverables_generator.build_package(original_text, analysis, output_path)
+
+        return FileResponse(output_path, media_type="application/zip", filename=output_path.name)
+    except Exception as e:
+        print(f"[DELIVERABLES] ZIP package error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+
 @app.post('/api/export-pdf')
 async def export_pdf(file: UploadFile = File(...)):
     print(f"[EXPORT] Generating PDF for: {file.filename}")

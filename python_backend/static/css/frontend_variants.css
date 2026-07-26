@@ -543,6 +543,46 @@ button.secondary,
     letter-spacing: -0.03em;
 }
 
+.deliverables-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 18px;
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--panel)), color-mix(in srgb, var(--accent-2) 10%, var(--panel)));
+    box-shadow: var(--shadow);
+}
+
+.deliverables-panel h3 {
+    margin: 0 0 6px;
+}
+
+.deliverables-panel p {
+    margin: 0;
+    line-height: 1.5;
+}
+
+.deliverables-panel__meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 180px;
+}
+
+.deliverables-panel__meta span {
+    padding: 7px 10px;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+    border-radius: 999px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--panel-soft) 72%, transparent);
+    font-size: 12px;
+    font-weight: 900;
+}
+
 .business-risk-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
