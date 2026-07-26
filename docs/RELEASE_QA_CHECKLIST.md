@@ -33,6 +33,14 @@ Get-FileHash .\AI.Auditor.exe -Algorithm SHA256
 
 - Сравнить результат с `checksums.txt`.
 
+Для локальной проверки уже собранных release artifacts перед обновлением GitHub Release запустить smoke-test из корня репозитория:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\smoke_test_release.ps1
+```
+
+Smoke-test проверяет SHA256, запуск portable `.exe`, `/api/health`, `/api/diagnostics`, CORS/Host hardening и upload validation. Перед запуском закрыть уже работающий AI Auditor на порту `8010`, чтобы script мог остановить только тот процесс, который запустил сам.
+
 ## 3. Проверка установки через installer
 
 - Запустить `AI-Auditor-Setup-1.0.0.exe`.

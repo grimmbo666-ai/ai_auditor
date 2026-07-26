@@ -9,6 +9,16 @@ C:\ai_auditor\dist\AI Auditor.exe
 C:\ai_auditor\dist\installer\AI-Auditor-Setup-1.0.0.exe
 ```
 
+## Локальная smoke-проверка
+
+Перед обновлением GitHub Release запустить из корня репозитория:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\smoke_test_release.ps1
+```
+
+Script проверяет локальные release artifacts, SHA256 из `checksums.txt`, portable launch, `/api/health`, `/api/diagnostics`, CORS/Host hardening и upload validation. Он тестирует portable `dist\AI Auditor.exe` и не запускает installer.
+
 ## Что приложить к GitHub Release
 
 - `AI.Auditor.exe`
