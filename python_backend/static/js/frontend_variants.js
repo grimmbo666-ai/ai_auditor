@@ -402,6 +402,58 @@ function runDemoAudit() {
     applyAnalysis(currentResults);
 }
 
+function downloadRequirementsTemplate() {
+    const content = `<!doctype html><html lang="ru"><meta charset="utf-8"><body>
+        <h1>Шаблон технического задания для проверки в AI Auditor</h1>
+        <p><strong>Как использовать:</strong> замените подсказки в квадратных скобках на данные проекта, сохраните файл и загрузите его в AI Auditor.</p>
+
+        <h2>1. Цель проекта</h2>
+        <p>[Опишите бизнес-цель: какой результат нужен пользователям или компании.]</p>
+        <p><strong>Пример:</strong> Сократить время обработки заявок клиентов с 2 дней до 4 часов.</p>
+
+        <h2>2. Пользователи и роли</h2>
+        <ul>
+            <li>[Роль 1]: [что делает в системе]</li>
+            <li>[Роль 2]: [права и ограничения]</li>
+        </ul>
+
+        <h2>3. Функциональные требования</h2>
+        <table border="1" cellspacing="0" cellpadding="6">
+            <tr><th>ID</th><th>Требование</th><th>Критерий приёмки</th><th>Приоритет</th></tr>
+            <tr><td>REQ-001</td><td>Система должна [действие] при [условие].</td><td>Если [условие], то [ожидаемый результат] не позднее [срок/метрика].</td><td>High</td></tr>
+            <tr><td>REQ-002</td><td>Пользователь с ролью [роль] может [действие].</td><td>Доступ запрещён для ролей без права [право].</td><td>Medium</td></tr>
+        </table>
+
+        <h2>4. Нефункциональные требования</h2>
+        <ul>
+            <li><strong>Производительность:</strong> [операция] выполняется не дольше [N] секунд при [нагрузка].</li>
+            <li><strong>Безопасность:</strong> [данные/действия] доступны только [ролям/условиям].</li>
+            <li><strong>Надёжность:</strong> система сохраняет данные при [сбой/повтор].</li>
+        </ul>
+
+        <h2>5. Интеграции</h2>
+        <table border="1" cellspacing="0" cellpadding="6">
+            <tr><th>Система</th><th>Данные</th><th>Частота</th><th>Ошибка/повтор</th></tr>
+            <tr><td>[API/сервис]</td><td>[что передаём]</td><td>[когда]</td><td>[что делать при ошибке]</td></tr>
+        </table>
+
+        <h2>6. Ограничения и допущения</h2>
+        <ul>
+            <li>[Техническое, юридическое или организационное ограничение.]</li>
+            <li>[Что считается вне рамок текущей версии.]</li>
+        </ul>
+
+        <h2>7. Критерии готовности</h2>
+        <ul>
+            <li>Все требования имеют измеримые критерии приёмки.</li>
+            <li>Для критичных требований есть тест-кейсы.</li>
+            <li>Роли, интеграции, ошибки и ограничения описаны явно.</li>
+        </ul>
+    </body></html>`;
+
+    downloadBlob(content, 'ai-auditor-requirements-template.doc', 'application/msword');
+}
+
 function applyAnalysis(data) {
     currentResults = normalizeAnalysis(data);
     renderResults(currentResults);
@@ -1111,6 +1163,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('exportTestsBtn')?.addEventListener('click', exportTestsCsv);
     $('copyExecutiveSummaryBtn')?.addEventListener('click', copyExecutiveSummary);
     $('demoBtn')?.addEventListener('click', runDemoAudit);
+    $('downloadTemplateBtn')?.addEventListener('click', downloadRequirementsTemplate);
     $('quickStartBtn')?.addEventListener('click', showQuickStart);
     $('hideQuickStartBtn')?.addEventListener('click', hideQuickStart);
     $('diagnosticsBtn')?.addEventListener('click', showDiagnostics);
