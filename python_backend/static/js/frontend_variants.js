@@ -976,6 +976,82 @@ function toMarkdownText(value) {
         .trim();
 }
 
+function exportMarkdownReport() {
+    if (!currentResults) {
+        showError('Сначала выполните анализ.', 'После анализа можно скачать полный Markdown-отчёт для Notion, Confluence, GitHub или внутренней wiki.');
+        return;
+    }
+
+    const summary = getSummary(currentResults);
+    const requirements = getRequirements(currentResults);
+    const findings = getFindings(currentResults);
+    const risks = currentResults.risks?.risks || [];
+    const tests = currentResults.tests?.tests || [];
+    const readiness = getReadiness(summary, findings, risks);
+    const readinessPercent = getReadinessPercent(currentResults, summary);
+    const actions = buildNextActions(summary, findings, risks, tests, requirements);
+    const improvements = buildImprovements(findings, requirements).slice(0, 10);
+
+    const lines = [
+        '# AI Auditor — отчёт о готовности требований',
+        '',
+        `**Документ:** ${toMarkdownText(currentResults.file_name || 'Документ')}`,
+        `**Статус:** ${toMarkdownText(readiness.status)}`,
+        `**Вывод:** ${toMarkdownText(readiness.title)}. ${toMarkdownText(readiness.text)}`,
+        '',
+        '## Метрики',
+        `- Индекс качества: ${toMarkdownText(summary.quality_score ?? currentResults.audit?.quality_score ?? '—')}`,
+        `- Готовность к разработке: ${readinessPercent}%`,
+        `- Тестируемость: ${asPercent(summary.testability_percent ?? currentResults.tests?.coverage?.testability_percent)}`,
+        `- Покрытие трассировки: ${asPercent(summary.traceability_coverage ?? currentResults.traceability?.coverage)}`,
+        `- Требования: ${requirements.length}`,
+        `- Замечания: ${findings.length}`,
+        `- Риски: ${risks.length}`,
+        `- Тесты: ${tests.length}`,
+        '',
+        '## Следующие действия',
+        ...actions.map((action, index) => `${index + 1}. ${toMarkdownText(action)}`),
+        '',
+        '## Риски',
+        ...(risks.length ? risks.slice(0, 20).map((risk, index) => `${index + 1}. **${toMarkdownText(severityLabels[risk.severity] || risk.severity || 'Риск')}** — ${toMarkdownText(risk.description || risk.title || 'Описание риска отсутствует')}`) : ['Риски не найдены.']),
+        '',
+        '## Замечания',
+        ...(findings.length ? findings.slice(0, 20).map((finding, index) => [
+            `### ${index + 1}. ${toMarkdownText(finding.type || 'Замечание')}`,
+            `- Приоритет: ${toMarkdownText(severityLabels[finding.severity] || finding.severity || 'Средний')}`,
+            `- Проблема: ${toMarkdownText(finding.description || 'Описание отсутствует')}`,
+            `- Рекомендация: ${toMarkdownText(finding.suggestion || 'Уточнить требование и критерий приёмки')}`
+        ].join('\n')).join('\n\n').split('\n') : ['Замечания не найдены.']),
+        '',
+        '## Улучшения формулировок',
+        ...(improvements.length ? improvements.map(item => [
+            `### ${toMarkdownText(item.id)}`,
+            `- Было: ${toMarkdownText(item.original)}`,
+            `- Риск: ${toMarkdownText(item.source)}`,
+            `- Стало: ${toMarkdownText(item.improved)}`
+        ].join('\n')).join('\n\n').split('\n') : ['Критичных улучшений не требуется.']),
+        '',
+        '## Требования и покрытие',
+        '| ID | Тип | Статус | Тестов |',
+        '|---|---|---|---|',
+        ...(requirements.length ? requirements.slice(0, 30).map(req => {
+            const reqFindings = findings.filter(item => JSON.stringify(item).includes(req.id));
+            const reqRisks = risks.filter(item => item.requirement_id === req.id);
+            const reqTests = tests.filter(item => item.requirement_id === req.id);
+            const status = reqFindings.length || reqRisks.length ? 'Нужна доработка' : 'OK';
+            return `| ${toMarkdownText(req.id || 'REQ')} | ${toMarkdownText(req.type_label || classifyRequirement(req))} | ${status} | ${reqTests.length} |`;
+        }) : ['| — | — | Требования не найдены | 0 |']),
+        '',
+        '## Тест-кейсы',
+        ...(tests.length ? tests.slice(0, 20).map((test, index) => `${index + 1}. **${toMarkdownText(test.title || test.id || 'Тест')}** — ${toMarkdownText(test.description || '')} Ожидаемый результат: ${toMarkdownText(test.expected_result || 'уточнить')}`) : ['Тест-кейсы не сформированы.']),
+        '',
+        '---',
+        'Сформировано локально в AI Auditor. Для финальной передачи команде проверьте спорные бизнес-метрики с владельцем продукта.'
+    ];
+
+    downloadBlob(`\ufeff${lines.join('\n')}`, 'ai-auditor-report.md', 'text/markdown;charset=utf-8');
+}
+
 function exportActionPlanMarkdown() {
     if (!currentResults) {
         showError('Сначала выполните анализ.', 'После анализа можно скачать Markdown-план доработок для Jira, YouTrack, Notion или письма команде.');
@@ -1216,6 +1292,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('uploadForm')?.addEventListener('submit', analyzeFile);
     $('exportBtn')?.addEventListener('click', exportResults);
     $('exportReportBtn')?.addEventListener('click', exportHtmlReport);
+    $('exportMarkdownReportBtn')?.addEventListener('click', exportMarkdownReport);
     $('printReportBtn')?.addEventListener('click', printReport);
     $('exportDocBtn')?.addEventListener('click', exportDocReport);
     $('correctedDocBtn')?.addEventListener('click', downloadCorrectedDocx);
