@@ -464,6 +464,45 @@ function renderExecutiveSummary(summary, findings, risks, tests, requirements) {
     setText('summaryText', `${readiness.text} Найдено требований: ${requirements.length}, замечаний: ${findings.length}, рисков: ${risks.length}, тестов: ${tests.length}.`);
 }
 
+function buildExecutiveSummaryText(data) {
+    const summary = getSummary(data);
+    const requirements = getRequirements(data);
+    const findings = getFindings(data);
+    const risks = data.risks?.risks || [];
+    const tests = data.tests?.tests || [];
+    const readiness = getReadiness(summary, findings, risks);
+    const readinessPercent = getReadinessPercent(data, summary);
+    const actions = buildNextActions(summary, findings, risks, tests, requirements);
+
+    return [
+        'AI Auditor — управленческое резюме',
+        `Документ: ${data.file_name || 'без названия'}`,
+        `Статус: ${readiness.status}`,
+        `Вывод: ${readiness.title}. ${readiness.text}`,
+        '',
+        'Метрики:',
+        `- Индекс качества: ${summary.quality_score ?? data.audit?.quality_score ?? '—'}`,
+        `- Готовность к разработке: ${readinessPercent}%`,
+        `- Тестируемость: ${asPercent(summary.testability_percent ?? data.tests?.coverage?.testability_percent)}`,
+        `- Покрытие трассировки: ${asPercent(summary.traceability_coverage ?? data.traceability?.coverage)}`,
+        `- Требования / замечания / риски / тесты: ${requirements.length} / ${findings.length} / ${risks.length} / ${tests.length}`,
+        '',
+        'Топ действий:',
+        ...actions.map((action, index) => `${index + 1}. ${action}`),
+        '',
+        'Примечание: текст подготовлен локально в AI Auditor; содержимое исходного документа в это резюме не включено.'
+    ].join('\n');
+}
+
+function copyExecutiveSummary() {
+    if (!currentResults) {
+        showError('Сначала выполните анализ.', 'После анализа можно скопировать краткое резюме для письма, чата или задачи команде.');
+        return;
+    }
+
+    copyText(buildExecutiveSummaryText(currentResults));
+}
+
 function renderNextActions(summary, findings, risks, tests, requirements) {
     const actions = buildNextActions(summary, findings, risks, tests, requirements);
     setHtml('nextActionsList', actions.map(action => `<li>${escapeHtml(action)}</li>`).join(''));
@@ -1070,6 +1109,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('deliverablesZipBtn')?.addEventListener('click', downloadDeliverablesZip);
     $('exportMatrixBtn')?.addEventListener('click', exportMatrixCsv);
     $('exportTestsBtn')?.addEventListener('click', exportTestsCsv);
+    $('copyExecutiveSummaryBtn')?.addEventListener('click', copyExecutiveSummary);
     $('demoBtn')?.addEventListener('click', runDemoAudit);
     $('quickStartBtn')?.addEventListener('click', showQuickStart);
     $('hideQuickStartBtn')?.addEventListener('click', hideQuickStart);

@@ -262,6 +262,14 @@ a {
     line-height: 1.6;
 }
 
+.executive-summary__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
 .readiness-badge {
     display: inline-flex;
     align-items: center;
