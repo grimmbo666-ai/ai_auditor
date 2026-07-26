@@ -12,6 +12,10 @@ import json
 import io
 import sys
 import zipfile
+import re
+import shutil
+import urllib.error
+import urllib.request
 from typing import Dict, List
 
 from auditor.parser import DocumentParseError, DocumentParser
@@ -45,6 +49,8 @@ BASE_DIR = get_resource_dir()
 USER_DATA_DIR = get_user_data_dir()
 PROJECT_ROOT = BASE_DIR.parent if BASE_DIR.name == "python_backend" else BASE_DIR
 VERSION_PATH = PROJECT_ROOT / "version.json"
+GITHUB_RELEASE_API_URL = "https://api.github.com/repos/grimmbo666-ai/ai_auditor/releases?per_page=10"
+GITHUB_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor/releases/tag/v1.0.0-mvp"
 
 
 def get_app_version() -> Dict[str, str]:
@@ -61,6 +67,48 @@ def get_app_version() -> Dict[str, str]:
         except Exception as exc:
             print(f"[VERSION] Failed to read {VERSION_PATH}: {exc}")
     return default_version
+
+
+def version_key(value: str) -> tuple[int, ...]:
+    numbers = re.findall(r"\d+", value or "")
+    return tuple(int(part) for part in numbers[:3]) or (0,)
+
+
+def get_ocr_status() -> Dict[str, object]:
+    configured = os.environ.get("AI_AUDITOR_TESSERACT_PATH")
+    candidates = [configured] if configured else []
+    discovered = shutil.which("tesseract")
+    if discovered:
+        candidates.append(discovered)
+    candidates.extend([
+        str(Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "Tesseract-OCR" / "tesseract.exe"),
+        str(Path(os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")) / "Tesseract-OCR" / "tesseract.exe"),
+    ])
+    path = next((item for item in candidates if item and Path(item).exists()), "")
+    return {
+        "available": bool(path),
+        "engine": "tesseract" if path else "none",
+        "path": path,
+        "language": os.environ.get("AI_AUDITOR_OCR_LANG", "rus+eng"),
+        "max_pages": int(os.environ.get("AI_AUDITOR_OCR_MAX_PAGES", "20")),
+    }
+
+
+def fetch_latest_github_release() -> Dict:
+    request = urllib.request.Request(
+        GITHUB_RELEASE_API_URL,
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "AI-Auditor-Update-Check"},
+    )
+    with urllib.request.urlopen(request, timeout=8) as response:
+        releases = json.loads(response.read().decode("utf-8"))
+
+    if not isinstance(releases, list):
+        raise ValueError("GitHub releases response is not a list")
+
+    release = next((item for item in releases if not item.get("draft")), None)
+    if not release:
+        raise ValueError("No published GitHub releases found")
+    return release
 
 
 def parse_json_form(value: str, default: Dict | None = None) -> Dict:
@@ -162,6 +210,55 @@ def version_check():
     return get_app_version()
 
 
+@app.get("/api/updates/check")
+def updates_check():
+    current = get_app_version()
+    try:
+        release = fetch_latest_github_release()
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
+        return {
+            "status": "unavailable",
+            "message": "Автопроверка обновлений недоступна. Откройте страницу релиза вручную и сравните версию/checksums.",
+            "current_version": current.get("version"),
+            "latest_version": "unknown",
+            "latest_name": "GitHub Release",
+            "latest_tag": "unknown",
+            "update_available": False,
+            "published_at": None,
+            "release_url": GITHUB_RELEASE_URL,
+            "assets": [],
+            "manual_update_required": True,
+            "error": str(exc),
+        }
+
+    latest_tag = release.get("tag_name") or ""
+    latest_name = release.get("name") or latest_tag
+    latest_version = latest_tag.lstrip("v")
+    update_available = version_key(latest_version) > version_key(current.get("version", ""))
+    assets = [
+        {
+            "name": asset.get("name"),
+            "size": asset.get("size"),
+            "download_url": asset.get("browser_download_url"),
+        }
+        for asset in release.get("assets", [])
+        if asset.get("name") in {"AI.Auditor.exe", "AI-Auditor-Setup-1.0.0.exe", "checksums.txt"}
+    ]
+    return {
+        "status": "ok",
+        "current_version": current.get("version"),
+        "latest_version": latest_version,
+        "latest_name": latest_name,
+        "latest_tag": latest_tag,
+        "update_available": update_available,
+        "published_at": release.get("published_at"),
+        "release_url": release.get("html_url") or GITHUB_RELEASE_URL,
+        "assets": assets,
+        "manual_update_required": True,
+        "message": "Скачайте новый installer из GitHub Release и установите поверх текущей версии." if update_available else "Установлена актуальная версия.",
+    }
+
+
 @app.get("/api/diagnostics")
 def diagnostics_check():
     log_dir = USER_DATA_DIR / "logs"
@@ -181,6 +278,7 @@ def diagnostics_check():
             "path": str(exports_dir),
             "exists": exports_dir.exists(),
         },
+        "ocr": get_ocr_status(),
         "cors_allowed_origins": LOCAL_ORIGINS,
         "trusted_hosts": ["127.0.0.1", "localhost"],
     }

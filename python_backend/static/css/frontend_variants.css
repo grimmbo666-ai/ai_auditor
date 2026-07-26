@@ -759,6 +759,7 @@ button.secondary,
 .severity-low, .severity-info { border-left-color: var(--accent-2); }
 
 .diagnostics-panel,
+.updates-panel,
 .quick-start-panel {
     display: none;
     margin: 24px 0;

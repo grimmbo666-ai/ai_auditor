@@ -1199,6 +1199,7 @@ async function showDiagnostics() {
             log_dir: diagnostics.log_dir || '',
             database_exists: diagnostics.database?.exists === true,
             exports_dir_exists: diagnostics.exports_dir?.exists === true,
+            ocr: diagnostics.ocr || {},
             cors_allowed_origins: diagnostics.cors_allowed_origins || [],
             trusted_hosts: diagnostics.trusted_hosts || []
         };
@@ -1221,7 +1222,8 @@ function renderDiagnosticsSummary(data) {
         ['Данные', data.user_data_dir || '—'],
         ['Логи', data.log_dir || '—'],
         ['База истории', data.database_exists ? 'Найдена' : 'Не найдена'],
-        ['Экспорты', data.exports_dir_exists ? 'Папка есть' : 'Папки нет']
+        ['Экспорты', data.exports_dir_exists ? 'Папка есть' : 'Папки нет'],
+        ['OCR', data.ocr?.available ? `Tesseract: ${data.ocr.language || 'rus+eng'}` : 'Не установлен']
     ];
 
     return items.map(([label, value]) => `
@@ -1248,6 +1250,54 @@ function showQuickStart() {
 
 function hideQuickStart() {
     hide('quickStartPanel');
+}
+
+async function checkUpdates() {
+    clearError();
+    const panel = $('updatesPanel');
+    const summary = $('updatesSummary');
+    const actions = $('updatesActions');
+    if (!panel || !summary || !actions) {
+        return;
+    }
+
+    panel.style.display = 'block';
+    summary.innerHTML = '<div class="diagnostics-item"><span>Статус</span><strong>Проверяю GitHub Release...</strong></div>';
+    actions.innerHTML = '';
+
+    try {
+        const response = await fetch('/api/updates/check', { method: 'GET' });
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data.message || data.detail || 'Не удалось проверить обновления.');
+        }
+        summary.innerHTML = renderUpdatesSummary(data);
+        actions.innerHTML = data.release_url ? `<a class="secondary link-button" href="${escapeHtml(data.release_url)}" target="_blank" rel="noopener">Открыть страницу обновления</a>` : '';
+    } catch (error) {
+        summary.innerHTML = `<div class="diagnostics-item diagnostics-item--error"><span>Статус</span><strong>${escapeHtml(error?.message || 'Ошибка проверки обновлений')}</strong></div>`;
+        actions.innerHTML = '<a class="secondary link-button" href="https://github.com/grimmbo666-ai/ai_auditor/releases/latest" target="_blank" rel="noopener">Открыть GitHub Release вручную</a>';
+    }
+}
+
+function renderUpdatesSummary(data) {
+    const items = [
+        ['Текущая версия', data.current_version || 'unknown'],
+        ['Последний релиз', data.latest_version || data.latest_tag || 'unknown'],
+        ['Статус', data.update_available ? 'Доступно обновление' : 'Версия актуальна'],
+        ['Дата релиза', data.published_at ? new Date(data.published_at).toLocaleString('ru-RU') : '—'],
+        ['Установка', data.manual_update_required ? 'Скачать installer и установить поверх' : 'Автоматически']
+    ];
+
+    return items.map(([label, value]) => `
+        <div class="diagnostics-item">
+            <span>${escapeHtml(label)}</span>
+            <strong>${escapeHtml(value)}</strong>
+        </div>
+    `).join('') + `<div class="diagnostics-item"><span>Подсказка</span><strong>${escapeHtml(data.message || '')}</strong></div>`;
+}
+
+function hideUpdates() {
+    hide('updatesPanel');
 }
 
 function copyDiagnostics() {
@@ -1305,6 +1355,8 @@ document.addEventListener('DOMContentLoaded', () => {
     $('downloadTemplateBtn')?.addEventListener('click', downloadRequirementsTemplate);
     $('quickStartBtn')?.addEventListener('click', showQuickStart);
     $('hideQuickStartBtn')?.addEventListener('click', hideQuickStart);
+    $('updatesBtn')?.addEventListener('click', checkUpdates);
+    $('hideUpdatesBtn')?.addEventListener('click', hideUpdates);
     $('diagnosticsBtn')?.addEventListener('click', showDiagnostics);
     $('copyDiagnosticsBtn')?.addEventListener('click', copyDiagnostics);
     $('hideDiagnosticsBtn')?.addEventListener('click', hideDiagnostics);

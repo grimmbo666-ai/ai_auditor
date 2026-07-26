@@ -24,6 +24,7 @@ hiddenimports = [
     "python_multipart",
     "docx",
     "pdfplumber",
+    "pypdfium2",
     "PyPDF2",
     "reportlab",
     "requests",

@@ -8,6 +8,10 @@ from typing import Dict, List
 import docx
 import PyPDF2
 import pdfplumber
+import os
+import shutil
+import subprocess
+import tempfile
 
 
 class DocumentParseError(ValueError):
@@ -76,19 +80,102 @@ class DocumentParser:
                 if text:
                     page_paragraphs = [p.strip() for p in text.split('\n') if p.strip()]
                     paragraphs.extend(page_paragraphs)
-         
+
+        ocr_used = False
+        if not paragraphs:
+            print("  🔎 Текстовый слой не найден, пробую локальный OCR...")
+            paragraphs = self._parse_pdf_with_ocr(file_path)
+            ocr_used = bool(paragraphs)
+
         full_text = '\n\n'.join(paragraphs)
         self._ensure_text(full_text, "pdf")
-        
+
         print(f"  ✅ Извлечено {len(paragraphs)} абзацев")
-        
+
         return {
             'text': full_text,
             'paragraphs': paragraphs,
             'file_type': 'pdf',
             'file_name': file_path.name,
-            'num_paragraphs': len(paragraphs)
+            'num_paragraphs': len(paragraphs),
+            'ocr_used': ocr_used
         }
+
+    def _parse_pdf_with_ocr(self, file_path: Path) -> List[str]:
+        tesseract_path = self._find_tesseract()
+        if not tesseract_path:
+            print("  ⚠️ Tesseract OCR не найден")
+            return []
+
+        try:
+            import pypdfium2 as pdfium
+        except Exception as exc:
+            print(f"  ⚠️ pypdfium2 недоступен для OCR: {exc}")
+            return []
+
+        language = os.environ.get("AI_AUDITOR_OCR_LANG", "rus+eng")
+        max_pages = int(os.environ.get("AI_AUDITOR_OCR_MAX_PAGES", "20"))
+        timeout_seconds = int(os.environ.get("AI_AUDITOR_OCR_PAGE_TIMEOUT", "60"))
+        paragraphs: List[str] = []
+
+        with tempfile.TemporaryDirectory(prefix="ai-auditor-ocr-") as temp_dir:
+            pdf = pdfium.PdfDocument(str(file_path))
+            try:
+                page_count = min(len(pdf), max_pages)
+                print(f"  🔎 OCR страниц: {page_count} из {len(pdf)}")
+                for page_index in range(page_count):
+                    page = pdf[page_index]
+                    try:
+                        bitmap = page.render(scale=2.2).to_pil()
+                        try:
+                            image_path = Path(temp_dir) / f"page-{page_index + 1}.png"
+                            bitmap.save(image_path)
+                        finally:
+                            bitmap.close()
+                    finally:
+                        page.close()
+
+                    text = self._run_tesseract(tesseract_path, image_path, language, timeout_seconds)
+                    if not text and language != "eng":
+                        text = self._run_tesseract(tesseract_path, image_path, "eng", timeout_seconds)
+
+                    if text:
+                        paragraphs.extend([line.strip() for line in text.splitlines() if line.strip()])
+            finally:
+                pdf.close()
+
+        return paragraphs
+
+    def _run_tesseract(self, tesseract_path: str, image_path: Path, language: str, timeout_seconds: int) -> str:
+        command = [tesseract_path, str(image_path), "stdout", "-l", language, "--psm", "6"]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=timeout_seconds, check=False)
+        except Exception as exc:
+            print(f"  ⚠️ OCR failed for {image_path.name}: {exc}")
+            return ""
+
+        if result.returncode != 0:
+            print(f"  ⚠️ Tesseract returned {result.returncode}: {result.stderr.strip()}")
+            return ""
+        return result.stdout.strip()
+
+    def _find_tesseract(self) -> str | None:
+        configured = os.environ.get("AI_AUDITOR_TESSERACT_PATH")
+        if configured and Path(configured).exists():
+            return configured
+
+        discovered = shutil.which("tesseract")
+        if discovered:
+            return discovered
+
+        common_paths = [
+            Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "Tesseract-OCR" / "tesseract.exe",
+            Path(os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")) / "Tesseract-OCR" / "tesseract.exe",
+        ]
+        for path in common_paths:
+            if path.exists():
+                return str(path)
+        return None
     
     def _parse_txt(self, file_path: Path) -> Dict:
         """Парсинг текстового файла"""
@@ -116,7 +203,7 @@ class DocumentParser:
 
         if file_type == "pdf":
             raise DocumentParseError(
-                "PDF не содержит извлекаемого текста. Скорее всего, это скан. Распознайте документ через OCR или сохраните текстовую версию в DOCX/TXT.",
+                "PDF не содержит извлекаемого текста. Если это скан, установите Tesseract OCR с русским языком или сохраните текстовую версию в DOCX/TXT.",
                 "pdf_no_text_layer",
             )
 

@@ -21,6 +21,7 @@
                 <a href="#results">Отчёт</a>
                 <a href="#historyList">История</a>
                 <button type="button" id="quickStartBtn" class="nav-button">Быстрый старт</button>
+                <button type="button" id="updatesBtn" class="nav-button">Обновления</button>
                 <button type="button" id="diagnosticsBtn" class="nav-button">Диагностика</button>
             </div>
         </nav>
@@ -127,13 +128,25 @@
                 </div>
                 <div>
                     <strong>PDF-сканы</strong>
-                    <p>Если PDF состоит из изображений без текстового слоя, сначала распознайте его через OCR или сохраните документ как DOCX/TXT.</p>
+                    <p>Если установлен Tesseract OCR с русским языком, AI Auditor попробует распознать PDF-скан локально. Если OCR недоступен, сохраните документ как DOCX/TXT.</p>
                 </div>
                 <div>
                     <strong>Поддержка</strong>
                     <p>Нажмите “Диагностика”, чтобы скопировать безопасные данные: версию, режим запуска, папки данных и логов без содержимого документов.</p>
                 </div>
             </div>
+        </section>
+
+        <section id="updatesPanel" class="updates-panel" aria-live="polite">
+            <div class="section-title">
+                <div>
+                    <h3>Проверка обновлений</h3>
+                    <p class="muted">AI Auditor проверяет GitHub Release и показывает ссылку на новый installer. Автоматическая замена EXE не выполняется.</p>
+                </div>
+                <button type="button" class="secondary" id="hideUpdatesBtn">Скрыть</button>
+            </div>
+            <div id="updatesSummary" class="diagnostics-grid"></div>
+            <div id="updatesActions" class="button-row" style="margin-top: 16px"></div>
         </section>
 
         <section id="diagnosticsPanel" class="diagnostics-panel" aria-live="polite">
