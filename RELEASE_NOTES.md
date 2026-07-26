@@ -28,8 +28,8 @@
 - Локальная backend-политика: API привязан к loopback-сценарию, CORS разрешён только для `127.0.0.1:8010` и `localhost:8010`.
 - Локальная диагностика: кнопка `Диагностика` в интерфейсе, `/api/diagnostics` и файл логов `%LOCALAPPDATA%\AI Auditor\logs\ai_auditor.log`.
 - Portable `AI Auditor.exe`.
-- Windows installer `AI-Auditor-Setup-1.0.0.exe`.
-- Start Menu helper `Uninstall AI Auditor` для удаления MVP-установки и ярлыков.
+- Windows installer `AI-Auditor-Setup-1.0.0.exe` с установкой в `Program Files`, записью в Apps & Features, publisher/version metadata и стандартным uninstall.
+- Start Menu helper `Удалить AI Auditor` для удаления установки и ярлыков.
 - Уникальная иконка приложения A + check.
 
 ## Проверено локально
@@ -49,6 +49,7 @@
 - Packaged `AI Auditor.exe` отвечает на `/api/health`.
 - `/api/diagnostics` возвращает runtime-пути и состояние без содержимого документов.
 - Кнопка `Диагностика` показывает и копирует безопасные данные поддержки без содержимого документов.
+- Installer создаёт запись `AI Auditor` в Apps & Features, ярлыки и стандартный uninstall.
 - Backend возвращает HTTP 400 для неподдерживаемого расширения и HTTP 413 для файла больше 25 МБ.
 - Backend возвращает HTTP 422 и понятное сообщение для пустых документов и PDF без извлекаемого текста.
 - Backend отклоняет нелокальный `Host` header и не выдаёт CORS-разрешение для внешнего origin.

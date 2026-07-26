@@ -27,15 +27,26 @@ Write-Host "Executable created: $ExePath" -ForegroundColor Green
 
 $Inno = Get-Command "iscc.exe" -ErrorAction SilentlyContinue
 if (-not $Inno) {
-    $CommonInnoPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-    if (Test-Path $CommonInnoPath) {
-        $Inno = Get-Item $CommonInnoPath
+    $KnownInnoPaths = @(
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+        "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+    )
+    foreach ($KnownInnoPath in $KnownInnoPaths) {
+        if (Test-Path $KnownInnoPath) {
+            $Inno = Get-Item $KnownInnoPath
+            break
+        }
     }
 }
 
 if ($Inno) {
     Write-Host "Building installer with Inno Setup..." -ForegroundColor Cyan
-    & $Inno.Source $InstallerScript
+    $InnoPath = if ($Inno.Source) { $Inno.Source } else { $Inno.FullName }
+    & $InnoPath $InstallerScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "Inno Setup failed with exit code $LASTEXITCODE."
+    }
     Write-Host "Installer output: $ProjectRoot\dist\installer" -ForegroundColor Green
 } else {
     Write-Host "Inno Setup was not found. Install it to create the setup .exe:" -ForegroundColor Yellow

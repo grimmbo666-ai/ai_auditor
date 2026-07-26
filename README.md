@@ -35,9 +35,8 @@ cd C:\ai_auditor
 - portable executable: `dist\AI Auditor.exe`
 - installer: `dist\installer\AI-Auditor-Setup-1.0.0.exe`
 
-Если установлен Inno Setup 6, будет собран классический установщик в `Program Files`.
-Если Inno Setup не установлен, скрипт автоматически соберёт per-user установщик через встроенный Windows IExpress.
-Он установит приложение в `%LOCALAPPDATA%\Programs\AI Auditor`, добавит ярлык в меню «Пуск» и на рабочий стол.
+Если установлен Inno Setup 6, будет собран классический Windows installer: установка в `Program Files`, запись в Apps & Features, publisher/version metadata и стандартный uninstall.
+Если Inno Setup не установлен, скрипт автоматически соберёт резервный per-user установщик через встроенный Windows IExpress.
 
 Для подписанных релизов настройте настоящий code-signing сертификат и включите optional signing hook. См. `docs\CODE_SIGNING.md`.
 
@@ -47,7 +46,7 @@ cd C:\ai_auditor
 
 `%LOCALAPPDATA%\AI Auditor\auditor_history.db`
 
-Это важно для установленной версии: приложение не пытается писать данные внутрь `Program Files`.
+Это важно для установленной версии: даже при установке в `Program Files` приложение не пытается писать runtime-данные внутрь installation directory.
 
 ## Структура
 

@@ -59,16 +59,26 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\smoke_test_rel
 - Запустить `AI-Auditor-Setup-1.0.0.exe`.
 - Если релиз не подписан и Windows показывает предупреждение неизвестного издателя, выбрать `Подробнее` -> `Выполнить в любом случае`.
 - Если релиз подписан, убедиться, что Windows показывает ожидаемого издателя сертификата.
-- Убедиться, что появилась папка:
+- Для Inno Setup installer убедиться, что появилась папка:
+
+```text
+%ProgramFiles%\AI Auditor
+```
+
+- Для резервного IExpress installer убедиться, что появилась папка:
 
 ```text
 %LOCALAPPDATA%\Programs\AI Auditor
 ```
 
+- Убедиться, что приложение отображается в Windows Settings -> Apps -> Installed apps / Apps & Features как `AI Auditor` с версией `1.0.0` и publisher `AI Auditor`.
+- Убедиться, что uninstall из Apps & Features удаляет installation directory и ярлыки.
+
 - Убедиться, что созданы ярлыки:
 
 ```text
 %USERPROFILE%\Desktop\AI Auditor.lnk или текущая Windows Desktop folder, например %USERPROFILE%\OneDrive\Desktop\AI Auditor.lnk
+%ProgramData%\Microsoft\Windows\Start Menu\Programs\AI Auditor\AI Auditor.lnk для Inno Setup installer
 %APPDATA%\Microsoft\Windows\Start Menu\Programs\AI Auditor\AI Auditor.lnk
 ```
 
