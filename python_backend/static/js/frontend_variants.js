@@ -968,6 +968,67 @@ function exportTestsCsv() {
     downloadBlob(`\ufeff${rows.map(row => row.map(toCsvValue).join(';')).join('\n')}`, 'ai-auditor-tests.csv', 'text/csv;charset=utf-8');
 }
 
+function toMarkdownText(value) {
+    return String(value ?? '')
+        .replaceAll('\r', ' ')
+        .replaceAll('\n', ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function exportActionPlanMarkdown() {
+    if (!currentResults) {
+        showError('Сначала выполните анализ.', 'После анализа можно скачать Markdown-план доработок для Jira, YouTrack, Notion или письма команде.');
+        return;
+    }
+
+    const summary = getSummary(currentResults);
+    const requirements = getRequirements(currentResults);
+    const findings = getFindings(currentResults);
+    const risks = currentResults.risks?.risks || [];
+    const tests = currentResults.tests?.tests || [];
+    const readiness = getReadiness(summary, findings, risks);
+    const readinessPercent = getReadinessPercent(currentResults, summary);
+    const actions = buildNextActions(summary, findings, risks, tests, requirements);
+    const topFindings = findings.slice(0, 10);
+    const highRisks = risks.filter(item => ['critical', 'high'].includes(item.severity)).slice(0, 10);
+
+    const lines = [
+        '# AI Auditor — план доработок требований',
+        '',
+        `**Документ:** ${toMarkdownText(currentResults.file_name || 'Документ')}`,
+        `**Статус:** ${toMarkdownText(readiness.status)}`,
+        `**Вывод:** ${toMarkdownText(readiness.title)}. ${toMarkdownText(readiness.text)}`,
+        '',
+        '## Метрики',
+        `- Индекс качества: ${toMarkdownText(summary.quality_score ?? currentResults.audit?.quality_score ?? '—')}`,
+        `- Готовность к разработке: ${readinessPercent}%`,
+        `- Тестируемость: ${asPercent(summary.testability_percent ?? currentResults.tests?.coverage?.testability_percent)}`,
+        `- Покрытие трассировки: ${asPercent(summary.traceability_coverage ?? currentResults.traceability?.coverage)}`,
+        `- Требования / замечания / риски / тесты: ${requirements.length} / ${findings.length} / ${risks.length} / ${tests.length}`,
+        '',
+        '## Приоритетные действия',
+        ...actions.map((action, index) => `${index + 1}. ${toMarkdownText(action)}`),
+        '',
+        '## Замечания для постановки задач',
+        ...(topFindings.length ? topFindings.map((finding, index) => [
+            `### ${index + 1}. ${toMarkdownText(finding.type || 'Замечание')}`,
+            `- Приоритет: ${toMarkdownText(severityLabels[finding.severity] || finding.severity || 'Средний')}`,
+            `- Проблема: ${toMarkdownText(finding.description || 'Описание отсутствует')}`,
+            `- Что сделать: ${toMarkdownText(finding.suggestion || 'Уточнить формулировку и критерий приёмки')}`
+        ].join('\n')).join('\n\n').split('\n') : ['Замечания не найдены.']),
+        '',
+        '## Высокие риски',
+        ...(highRisks.length ? highRisks.map((risk, index) => `${index + 1}. **${toMarkdownText(severityLabels[risk.severity] || risk.severity || 'Риск')}** — ${toMarkdownText(risk.description || risk.title || 'Описание риска отсутствует')}`) : ['Высокие риски не найдены.']),
+        '',
+        '## Правило работы с планом',
+        '- Не заменяйте плейсхолдеры выдуманными бизнес-метриками: согласуйте значения с владельцем продукта.',
+        '- После правок повторите аудит и сравните индекс качества, тестируемость и количество рисков.'
+    ];
+
+    downloadBlob(`\ufeff${lines.join('\n')}`, 'ai-auditor-action-plan.md', 'text/markdown;charset=utf-8');
+}
+
 async function downloadServerDeliverable(endpoint, fallbackFilename, label) {
     if (!currentResults) {
         showError('Сначала выполните анализ.', `После анализа можно скачать ${label}.`);
@@ -1159,6 +1220,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('exportDocBtn')?.addEventListener('click', exportDocReport);
     $('correctedDocBtn')?.addEventListener('click', downloadCorrectedDocx);
     $('deliverablesZipBtn')?.addEventListener('click', downloadDeliverablesZip);
+    $('exportActionPlanBtn')?.addEventListener('click', exportActionPlanMarkdown);
     $('exportMatrixBtn')?.addEventListener('click', exportMatrixCsv);
     $('exportTestsBtn')?.addEventListener('click', exportTestsCsv);
     $('copyExecutiveSummaryBtn')?.addEventListener('click', copyExecutiveSummary);
