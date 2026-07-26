@@ -17,7 +17,9 @@ C:\ai_auditor\dist\installer\AI-Auditor-Setup-1.0.0.exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\smoke_test_release.ps1
 ```
 
-Script проверяет локальные release artifacts, SHA256 из `checksums.txt`, portable launch, `/api/health`, `/api/diagnostics`, CORS/Host hardening и upload validation. Он тестирует portable `dist\AI Auditor.exe` и не запускает installer.
+Script проверяет локальные release artifacts, SHA256 из `checksums.txt`, portable launch, `/api/health`, `/api/diagnostics`, OCR-статус, CORS/Host hardening и upload validation. Он тестирует portable `dist\AI Auditor.exe` и не запускает installer.
+
+OCR для PDF-сканов работает только при установленном Tesseract OCR. Для русскоязычных сканов нужен Russian language data (`rus.traineddata`). Кнопка `Обновления` в приложении выполняет безопасную проверку GitHub Release и открывает ручную установку новой версии; silent self-update в MVP не используется.
 
 Если release artifacts подписываются code-signing сертификатом, сначала подписать `.exe`, затем пересчитать `checksums.txt`, и только после этого запускать smoke-test. Инструкция: `docs\CODE_SIGNING.md`.
 
