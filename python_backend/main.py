@@ -69,6 +69,35 @@ def parse_json_form(value: str, default: Dict | None = None) -> Dict:
     return json.loads(value.lstrip("\ufeff"))
 
 
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 1024 * 1024
+ALLOWED_UPLOAD_EXTENSIONS = {".pdf", ".docx", ".txt"}
+
+
+async def save_upload_to_temp(file: UploadFile) -> str:
+    filename = file.filename or "document.txt"
+    suffix = Path(filename).suffix.lower()
+    if suffix not in ALLOWED_UPLOAD_EXTENSIONS:
+        allowed = ", ".join(sorted(ALLOWED_UPLOAD_EXTENSIONS))
+        raise HTTPException(status_code=400, detail=f"Unsupported file type: {suffix or 'none'}. Allowed: {allowed}")
+
+    tmp_path = None
+    total_size = 0
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp_path = tmp.name
+            while chunk := await file.read(UPLOAD_CHUNK_BYTES):
+                total_size += len(chunk)
+                if total_size > MAX_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="File is too large. Maximum size is 25 MB.")
+                tmp.write(chunk)
+        return tmp_path
+    except Exception:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
+
+
 app = FastAPI(title="AI Auditor API", version="1.0.0")
 
 # Монтируем статику
@@ -150,9 +179,7 @@ def diagnostics_check():
 async def analyze_document(file: UploadFile = File(...)):
     print(f"[ANALYZE] File: {file.filename}")
     try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as tmp:
-            tmp.write(await file.read())
-            tmp_path = tmp.name
+        tmp_path = await save_upload_to_temp(file)
         
         parser = DocumentParser()
         doc_data = parser.parse(tmp_path)
@@ -178,6 +205,8 @@ async def analyze_document(file: UploadFile = File(...)):
             "issues": analysis.get("issues", []),
             "stats": analysis.get("stats", {})
         }
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[ANALYZE] Error: {e}")
         import traceback
@@ -188,9 +217,7 @@ async def analyze_document(file: UploadFile = File(...)):
 async def check_gost(file: UploadFile = File(...), gost_type: str = "19.201"):
     print(f"[GOST] Check: {file.filename}, type: {gost_type}")
     try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as tmp:
-            tmp.write(await file.read())
-            tmp_path = tmp.name
+        tmp_path = await save_upload_to_temp(file)
         
         parser = DocumentParser()
         doc_data = parser.parse(tmp_path)
@@ -217,6 +244,8 @@ async def check_gost(file: UploadFile = File(...), gost_type: str = "19.201"):
             "missing_sections": result.get("missing_sections", 0),
             "issues": result.get("issues", [])
         }
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[GOST] Error: {e}")
         return {
@@ -232,13 +261,8 @@ async def check_gost(file: UploadFile = File(...), gost_type: str = "19.201"):
 async def compare_documents_endpoint(file1: UploadFile = File(...), file2: UploadFile = File(...)):
     print(f"[COMPARE] {file1.filename} vs {file2.filename}")
     try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file1.filename).suffix) as tmp1:
-            tmp1.write(await file1.read())
-            tmp1_path = tmp1.name
-        
-        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file2.filename).suffix) as tmp2:
-            tmp2.write(await file2.read())
-            tmp2_path = tmp2.name
+        tmp1_path = await save_upload_to_temp(file1)
+        tmp2_path = await save_upload_to_temp(file2)
         
         parser = DocumentParser()
         doc1 = parser.parse(tmp1_path)
@@ -257,6 +281,8 @@ async def compare_documents_endpoint(file1: UploadFile = File(...), file2: Uploa
             "removed": diff_result.get("removed", []),
             "changed": diff_result.get("changed", [])
         }
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[COMPARE] Error: {e}")
         return {
@@ -271,7 +297,9 @@ async def compare_documents_endpoint(file1: UploadFile = File(...), file2: Uploa
 @app.post("/api/improve")
 async def improve_document(file: UploadFile = File(...), issues_json: str = Form("")):
     print(f"[IMPROVE] File: {file.filename}")
+    tmp_path = None
     try:
+        tmp_path = await save_upload_to_temp(file)
         issues = json.loads(issues_json) if issues_json else []
         print(f"[IMPROVE] Issues received: {len(issues)}")
         
@@ -295,9 +323,14 @@ async def improve_document(file: UploadFile = File(...), issues_json: str = Form
             "improvements": improvements,
             "total_improvements": len(improvements)
         }
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[IMPROVE] Error: {e}")
         return {"error": str(e), "improvements": []}
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
 
 @app.get("/api/history")
 async def get_history():
@@ -320,9 +353,7 @@ async def get_history():
 async def generate_fixed_document(file: UploadFile = File(...), issues_json: str = Form("")):
     print(f"[FIXED] Generating fixed document for: {file.filename}")
     try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as tmp:
-            tmp.write(await file.read())
-            tmp_path = tmp.name
+        tmp_path = await save_upload_to_temp(file)
         
         parser = DocumentParser()
         doc_data = parser.parse(tmp_path)
@@ -357,6 +388,8 @@ async def generate_fixed_document(file: UploadFile = File(...), issues_json: str
         os.unlink(tmp_path)
         
         return FileResponse(output_path, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=output_path)
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[FIXED] Error: {e}")
         import traceback
@@ -372,9 +405,7 @@ async def generate_corrected_docx(file: UploadFile = File(...), analysis_json: s
         analysis = parse_json_form(analysis_json, {"file_name": file.filename})
         analysis.setdefault("file_name", file.filename)
 
-        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as tmp:
-            tmp.write(await file.read())
-            tmp_path = tmp.name
+        tmp_path = await save_upload_to_temp(file)
 
         parser = DocumentParser()
         doc_data = parser.parse(tmp_path)
@@ -391,6 +422,8 @@ async def generate_corrected_docx(file: UploadFile = File(...), analysis_json: s
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             filename=output_path.name,
         )
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[DELIVERABLES] Corrected DOCX error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -407,9 +440,7 @@ async def generate_deliverables_package(file: UploadFile = File(...), analysis_j
         analysis = parse_json_form(analysis_json, {"file_name": file.filename})
         analysis.setdefault("file_name", file.filename)
 
-        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as tmp:
-            tmp.write(await file.read())
-            tmp_path = tmp.name
+        tmp_path = await save_upload_to_temp(file)
 
         parser = DocumentParser()
         doc_data = parser.parse(tmp_path)
@@ -422,6 +453,8 @@ async def generate_deliverables_package(file: UploadFile = File(...), analysis_j
         deliverables_generator.build_package(original_text, analysis, output_path)
 
         return FileResponse(output_path, media_type="application/zip", filename=output_path.name)
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[DELIVERABLES] ZIP package error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -433,9 +466,7 @@ async def generate_deliverables_package(file: UploadFile = File(...), analysis_j
 async def export_pdf(file: UploadFile = File(...)):
     print(f"[EXPORT] Generating PDF for: {file.filename}")
     try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as tmp:
-            tmp.write(await file.read())
-            tmp_path = tmp.name
+        tmp_path = await save_upload_to_temp(file)
         
         parser = DocumentParser()
         doc_data = parser.parse(tmp_path)
@@ -458,6 +489,8 @@ async def export_pdf(file: UploadFile = File(...)):
         os.unlink(tmp_path)
         
         return FileResponse(output_path, media_type="application/pdf", filename=output_path)
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[EXPORT] Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -607,6 +640,8 @@ async def full_analysis(requirements: list[dict]):
                 "risk_level": risks.get("summary", {}).get("risk_level", "unknown")
             }
         }
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[ANALYSIS] Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -655,10 +690,7 @@ async def full_analysis_from_file(file: UploadFile = File(...)):
     tmp_path = None
 
     try:
-        suffix = Path(file.filename or "").suffix.lower() or ".txt"
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            tmp.write(await file.read())
-            tmp_path = tmp.name
+        tmp_path = await save_upload_to_temp(file)
 
         parser = DocumentParser()
         doc_data = parser.parse(tmp_path)
