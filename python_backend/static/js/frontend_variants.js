@@ -280,6 +280,11 @@ function clearError() {
 }
 
 function getFriendlyError(error, responseText = '') {
+    const serverMessage = extractServerErrorMessage(error?.message || responseText);
+    if (serverMessage) {
+        return ['Документ не удалось обработать', serverMessage];
+    }
+
     const text = `${error?.message || ''} ${responseText}`.toLowerCase();
     if (text.includes('pdf')) {
         return ['Не удалось прочитать PDF', 'Попробуйте сохранить документ как DOCX/TXT или проверьте, что PDF содержит выделяемый текст, а не только сканы.'];
@@ -294,6 +299,27 @@ function getFriendlyError(error, responseText = '') {
         return ['Сервер анализа недоступен', 'Перезапустите приложение через Start AI Auditor.bat и попробуйте снова.'];
     }
     return ['Не удалось выполнить анализ', 'Проверьте файл и попробуйте снова. Если ошибка повторится, сохраните документ в DOCX или TXT.'];
+}
+
+function extractServerErrorMessage(rawText) {
+    if (!rawText || typeof rawText !== 'string') {
+        return '';
+    }
+
+    try {
+        const payload = JSON.parse(rawText);
+        const detail = payload?.detail;
+        if (typeof detail === 'string') {
+            return detail;
+        }
+        if (detail && typeof detail.message === 'string') {
+            return detail.message;
+        }
+    } catch (_) {
+        return '';
+    }
+
+    return '';
 }
 
 function classifyRequirement(req) {

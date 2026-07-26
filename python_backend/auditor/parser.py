@@ -10,6 +10,14 @@ import PyPDF2
 import pdfplumber
 
 
+class DocumentParseError(ValueError):
+    """User-facing document parsing error."""
+
+    def __init__(self, message: str, code: str = "document_parse_error"):
+        super().__init__(message)
+        self.code = code
+
+
 class DocumentParser:
     """Парсер для извлечения текста из документов"""
     
@@ -44,6 +52,7 @@ class DocumentParser:
                 paragraphs.append(para.text.strip())
         
         full_text = '\n\n'.join(paragraphs)
+        self._ensure_text(full_text, "docx")
         
         print(f"  ✅ Извлечено {len(paragraphs)} абзацев")
         
@@ -67,8 +76,9 @@ class DocumentParser:
                 if text:
                     page_paragraphs = [p.strip() for p in text.split('\n') if p.strip()]
                     paragraphs.extend(page_paragraphs)
-        
+         
         full_text = '\n\n'.join(paragraphs)
+        self._ensure_text(full_text, "pdf")
         
         print(f"  ✅ Извлечено {len(paragraphs)} абзацев")
         
@@ -86,8 +96,9 @@ class DocumentParser:
         
         with open(file_path, 'r', encoding='utf-8') as f:
             text = f.read()
-        
+         
         paragraphs = [p.strip() for p in text.split('\n') if p.strip()]
+        self._ensure_text(text, "txt")
         
         print(f"  ✅ Извлечено {len(paragraphs)} абзацев")
         
@@ -98,6 +109,21 @@ class DocumentParser:
             'file_name': file_path.name,
             'num_paragraphs': len(paragraphs)
         }
+
+    def _ensure_text(self, text: str, file_type: str) -> None:
+        if text and text.strip():
+            return
+
+        if file_type == "pdf":
+            raise DocumentParseError(
+                "PDF не содержит извлекаемого текста. Скорее всего, это скан. Распознайте документ через OCR или сохраните текстовую версию в DOCX/TXT.",
+                "pdf_no_text_layer",
+            )
+
+        raise DocumentParseError(
+            "В документе не найден текст для анализа. Проверьте содержимое файла или сохраните его как DOCX/TXT.",
+            "empty_document",
+        )
 # Обёртка для совместимости с main.py
 def parse_document(file_path):
     '''Parse document and return dict with text and metadata'''

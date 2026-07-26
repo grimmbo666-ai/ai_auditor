@@ -14,7 +14,7 @@ import sys
 import zipfile
 from typing import Dict, List
 
-from auditor.parser import DocumentParser
+from auditor.parser import DocumentParseError, DocumentParser
 from auditor.analyzer import AIAnalyzer
 from auditor.gost_checker import check_compliance
 from auditor.diff_checker import compare_documents
@@ -67,6 +67,16 @@ def parse_json_form(value: str, default: Dict | None = None) -> Dict:
     if not value:
         return default or {}
     return json.loads(value.lstrip("\ufeff"))
+
+
+def document_parse_http_error(exc: DocumentParseError) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail={
+            "code": exc.code,
+            "message": str(exc),
+        },
+    )
 
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
@@ -207,6 +217,8 @@ async def analyze_document(file: UploadFile = File(...)):
         }
     except HTTPException:
         raise
+    except DocumentParseError as e:
+        raise document_parse_http_error(e)
     except Exception as e:
         print(f"[ANALYZE] Error: {e}")
         import traceback
@@ -246,6 +258,8 @@ async def check_gost(file: UploadFile = File(...), gost_type: str = "19.201"):
         }
     except HTTPException:
         raise
+    except DocumentParseError as e:
+        raise document_parse_http_error(e)
     except Exception as e:
         print(f"[GOST] Error: {e}")
         return {
@@ -283,6 +297,8 @@ async def compare_documents_endpoint(file1: UploadFile = File(...), file2: Uploa
         }
     except HTTPException:
         raise
+    except DocumentParseError as e:
+        raise document_parse_http_error(e)
     except Exception as e:
         print(f"[COMPARE] Error: {e}")
         return {
@@ -325,6 +341,8 @@ async def improve_document(file: UploadFile = File(...), issues_json: str = Form
         }
     except HTTPException:
         raise
+    except DocumentParseError as e:
+        raise document_parse_http_error(e)
     except Exception as e:
         print(f"[IMPROVE] Error: {e}")
         return {"error": str(e), "improvements": []}
@@ -390,6 +408,8 @@ async def generate_fixed_document(file: UploadFile = File(...), issues_json: str
         return FileResponse(output_path, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=output_path)
     except HTTPException:
         raise
+    except DocumentParseError as e:
+        raise document_parse_http_error(e)
     except Exception as e:
         print(f"[FIXED] Error: {e}")
         import traceback
@@ -424,6 +444,8 @@ async def generate_corrected_docx(file: UploadFile = File(...), analysis_json: s
         )
     except HTTPException:
         raise
+    except DocumentParseError as e:
+        raise document_parse_http_error(e)
     except Exception as e:
         print(f"[DELIVERABLES] Corrected DOCX error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -455,6 +477,8 @@ async def generate_deliverables_package(file: UploadFile = File(...), analysis_j
         return FileResponse(output_path, media_type="application/zip", filename=output_path.name)
     except HTTPException:
         raise
+    except DocumentParseError as e:
+        raise document_parse_http_error(e)
     except Exception as e:
         print(f"[DELIVERABLES] ZIP package error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -491,6 +515,8 @@ async def export_pdf(file: UploadFile = File(...)):
         return FileResponse(output_path, media_type="application/pdf", filename=output_path)
     except HTTPException:
         raise
+    except DocumentParseError as e:
+        raise document_parse_http_error(e)
     except Exception as e:
         print(f"[EXPORT] Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -642,6 +668,8 @@ async def full_analysis(requirements: list[dict]):
         }
     except HTTPException:
         raise
+    except DocumentParseError as e:
+        raise document_parse_http_error(e)
     except Exception as e:
         print(f"[ANALYSIS] Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -734,6 +762,8 @@ async def full_analysis_from_file(file: UploadFile = File(...)):
                 "quality_score": quality.get("quality_score", 0),
             },
         }
+    except DocumentParseError as e:
+        raise document_parse_http_error(e)
     except Exception as e:
         print(f"[ANALYSIS] Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
