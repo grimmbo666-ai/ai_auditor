@@ -111,11 +111,12 @@ http://127.0.0.1:8010/api/health
 
 ## 8. Проверка удаления MVP
 
-Текущий fallback installer на IExpress не добавляет полноценный uninstall entry в Windows Apps & Features. Для MVP удаление ручное.
+Текущий fallback installer на IExpress не добавляет полноценный uninstall entry в Windows Apps & Features, но создаёт Start Menu helper `Uninstall AI Auditor`.
 
 - Закрыть AI Auditor и браузерные вкладки приложения.
-- Завершить процесс `AI Auditor.exe`, если он остался в Task Manager.
-- Удалить:
+- В меню Пуск открыть папку `AI Auditor`.
+- Запустить `Uninstall AI Auditor`.
+- Проверить, что удалены:
 
 ```text
 %LOCALAPPDATA%\Programs\AI Auditor
@@ -123,7 +124,7 @@ http://127.0.0.1:8010/api/health
 %APPDATA%\Microsoft\Windows\Start Menu\Programs\AI Auditor
 ```
 
-- Если нужно удалить историю, логи и runtime-данные, также удалить:
+- Runtime-данные по умолчанию сохраняются. Если нужно удалить историю, логи и runtime-данные, запустить uninstall helper из установленной папки с параметром `--remove-data` перед удалением приложения или удалить вручную:
 
 ```text
 %LOCALAPPDATA%\AI Auditor
@@ -144,5 +145,5 @@ http://127.0.0.1:8010/api/health
 - `.exe` не подписан code-signing сертификатом.
 - Windows SmartScreen может показывать предупреждение неизвестного издателя.
 - Нет автообновлений.
-- Нет полноценного uninstall entry для fallback IExpress installer.
+- Нет полноценного uninstall entry в Windows Apps & Features для fallback IExpress installer.
 - PDF без текстового слоя требует OCR до загрузки в AI Auditor.

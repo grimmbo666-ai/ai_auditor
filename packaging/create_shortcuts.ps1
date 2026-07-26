@@ -1,6 +1,9 @@
-﻿param(
+param(
     [Parameter(Mandatory = $true)]
-    [string]$AppExe
+    [string]$AppExe,
+
+    [Parameter(Mandatory = $true)]
+    [string]$UninstallCmd
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,3 +30,4 @@ function New-AppShortcut {
 
 New-AppShortcut -Path (Join-Path $StartMenuDir "AI Auditor.lnk") -Target $AppExe
 New-AppShortcut -Path (Join-Path $DesktopDir "AI Auditor.lnk") -Target $AppExe
+New-AppShortcut -Path (Join-Path $StartMenuDir "Uninstall AI Auditor.lnk") -Target $UninstallCmd

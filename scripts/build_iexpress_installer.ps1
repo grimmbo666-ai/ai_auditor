@@ -21,6 +21,7 @@ New-Item -ItemType Directory -Force -Path $PayloadDir, $InstallerDir | Out-Null
 Copy-Item -Force $ExePath (Join-Path $PayloadDir "AI Auditor.exe")
 Copy-Item -Force (Join-Path $ProjectRoot "packaging\install_ai_auditor.cmd") (Join-Path $PayloadDir "install_ai_auditor.cmd")
 Copy-Item -Force (Join-Path $ProjectRoot "packaging\create_shortcuts.ps1") (Join-Path $PayloadDir "create_shortcuts.ps1")
+Copy-Item -Force (Join-Path $ProjectRoot "packaging\uninstall_ai_auditor.cmd") (Join-Path $PayloadDir "uninstall_ai_auditor.cmd")
 
 $SedContent = @"
 [Version]
@@ -49,12 +50,14 @@ SourceFiles=SourceFiles
 FILE0="AI Auditor.exe"
 FILE1="install_ai_auditor.cmd"
 FILE2="create_shortcuts.ps1"
+FILE3="uninstall_ai_auditor.cmd"
 [SourceFiles]
 SourceFiles0=$PayloadDir
 [SourceFiles0]
 %FILE0%=
 %FILE1%=
 %FILE2%=
+%FILE3%=
 "@
 
 Set-Content -Path $SedPath -Value $SedContent -Encoding ASCII

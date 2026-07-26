@@ -60,15 +60,18 @@ Runtime-данные и логи хранятся локально:
 
 ## Как удалить
 
-Удалите папку приложения:
+В меню Пуск откройте папку `AI Auditor` и запустите:
+
+```text
+Uninstall AI Auditor
+```
+
+Для текущего MVP installer это удалит приложение и ярлыки, но оставит runtime-данные и логи.
+
+Если нужно удалить вручную, удалите:
 
 ```text
 %LOCALAPPDATA%\Programs\AI Auditor
-```
-
-Для текущего MVP installer удаление выполняется вручную. Также удалите ярлыки, если они остались:
-
-```text
 %USERPROFILE%\Desktop\AI Auditor.lnk
 %APPDATA%\Microsoft\Windows\Start Menu\Programs\AI Auditor
 ```

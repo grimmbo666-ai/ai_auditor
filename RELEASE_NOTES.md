@@ -21,6 +21,7 @@
 - Генерация ZIP-пакета аудита: исправленное ТЗ, summary, матрица, тесты, метрики и план доработок.
 - Portable `AI Auditor.exe`.
 - Windows installer `AI-Auditor-Setup-1.0.0.exe`.
+- Start Menu helper `Uninstall AI Auditor` для удаления MVP-установки и ярлыков.
 - Уникальная иконка приложения A + check.
 
 ## Проверено локально
