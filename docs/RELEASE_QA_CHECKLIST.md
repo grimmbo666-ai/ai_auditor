@@ -1,0 +1,148 @@
+# AI Auditor — release QA checklist
+
+Версия: `1.0.0-mvp`
+
+Этот checklist нужен для повторяемой проверки MVP-релиза перед передачей пользователю или публикацией следующей версии.
+
+## 1. Подготовка чистой среды
+
+- Использовать Windows Sandbox, чистую VM или отдельную Windows-машину.
+- Убедиться, что на машине нет предыдущей установки AI Auditor.
+- Если старая версия была установлена, удалить:
+
+```text
+%LOCALAPPDATA%\Programs\AI Auditor
+%LOCALAPPDATA%\AI Auditor
+%USERPROFILE%\Desktop\AI Auditor.lnk
+%APPDATA%\Microsoft\Windows\Start Menu\Programs\AI Auditor
+```
+
+## 2. Проверка release assets
+
+- Скачать assets из GitHub Release `v1.0.0-mvp`:
+  - `AI-Auditor-Setup-1.0.0.exe`
+  - `AI.Auditor.exe`
+  - `checksums.txt`
+  - `RELEASE_NOTES.md`
+- Проверить SHA256:
+
+```powershell
+Get-FileHash .\AI-Auditor-Setup-1.0.0.exe -Algorithm SHA256
+Get-FileHash .\AI.Auditor.exe -Algorithm SHA256
+```
+
+- Сравнить результат с `checksums.txt`.
+
+## 3. Проверка установки через installer
+
+- Запустить `AI-Auditor-Setup-1.0.0.exe`.
+- Если Windows показывает предупреждение неизвестного издателя, выбрать `Подробнее` -> `Выполнить в любом случае`.
+- Убедиться, что появилась папка:
+
+```text
+%LOCALAPPDATA%\Programs\AI Auditor
+```
+
+- Убедиться, что созданы ярлыки:
+
+```text
+%USERPROFILE%\Desktop\AI Auditor.lnk
+%APPDATA%\Microsoft\Windows\Start Menu\Programs\AI Auditor\AI Auditor.lnk
+```
+
+## 4. Проверка запуска
+
+- Запустить AI Auditor через ярлык на рабочем столе.
+- Убедиться, что открывается локальный адрес:
+
+```text
+http://127.0.0.1:8010/?variant=b
+```
+
+- Убедиться, что открыт тёмный Variant B UI.
+- Проверить backend health вручную:
+
+```text
+http://127.0.0.1:8010/api/health
+```
+
+Ожидаемый ответ:
+
+```json
+{"status":"ok"}
+```
+
+## 5. Проверка основного сценария
+
+- Загрузить тестовый PDF, DOCX или TXT.
+- Нажать `Запустить аудит`.
+- Убедиться, что после анализа заполнены основные разделы:
+  - `Отчёт`
+  - `Замечания`
+  - `Требования`
+  - `Риски`
+  - `Тесты`
+  - `Матрица`
+- Проверить, что история проверки сохраняется в браузере.
+
+## 6. Проверка экспортов
+
+- Проверить `Печать / PDF` через `Microsoft Print to PDF`.
+- Проверить `Исправленное ТЗ`:
+  - файл скачивается;
+  - открывается как DOCX;
+  - содержит плейсхолдеры вместо выдуманных бизнес-метрик.
+- Проверить `Пакет аудита ZIP`:
+  - ZIP скачивается;
+  - внутри есть файлы:
+    - `01_corrected_requirements.docx`
+    - `02_audit_summary.md`
+    - `03_traceability_matrix.csv`
+    - `04_test_cases.csv`
+    - `05_metrics.json`
+    - `06_action_plan.docx`
+
+## 7. Проверка portable app
+
+- Запустить `AI.Auditor.exe`, скачанный из GitHub Release.
+- Повторить проверку запуска и backend health.
+
+Примечание: локальный build artifact называется `AI Auditor.exe`, но GitHub Release asset опубликован как `AI.Auditor.exe`.
+
+## 8. Проверка удаления MVP
+
+Текущий fallback installer на IExpress не добавляет полноценный uninstall entry в Windows Apps & Features. Для MVP удаление ручное.
+
+- Закрыть AI Auditor и браузерные вкладки приложения.
+- Завершить процесс `AI Auditor.exe`, если он остался в Task Manager.
+- Удалить:
+
+```text
+%LOCALAPPDATA%\Programs\AI Auditor
+%USERPROFILE%\Desktop\AI Auditor.lnk
+%APPDATA%\Microsoft\Windows\Start Menu\Programs\AI Auditor
+```
+
+- Если нужно удалить историю, логи и runtime-данные, также удалить:
+
+```text
+%LOCALAPPDATA%\AI Auditor
+```
+
+## 9. Что считать блокером релиза
+
+- Приложение не запускается после установки.
+- Не открывается `http://127.0.0.1:8010/?variant=b`.
+- `/api/health` не возвращает `{"status":"ok"}`.
+- Не загружается валидный DOCX/TXT/PDF с текстовым слоем.
+- Не генерируются `Исправленное ТЗ` или `Пакет аудита ZIP`.
+- ZIP-пакет не содержит все 6 рабочих артефактов.
+- Installer не копирует приложение в `%LOCALAPPDATA%\Programs\AI Auditor`.
+
+## 10. Известные ограничения, не блокирующие MVP
+
+- `.exe` не подписан code-signing сертификатом.
+- Windows SmartScreen может показывать предупреждение неизвестного издателя.
+- Нет автообновлений.
+- Нет полноценного uninstall entry для fallback IExpress installer.
+- PDF без текстового слоя требует OCR до загрузки в AI Auditor.

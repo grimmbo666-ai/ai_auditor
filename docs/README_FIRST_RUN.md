@@ -66,6 +66,13 @@ Runtime-данные и логи хранятся локально:
 %LOCALAPPDATA%\Programs\AI Auditor
 ```
 
+Для текущего MVP installer удаление выполняется вручную. Также удалите ярлыки, если они остались:
+
+```text
+%USERPROFILE%\Desktop\AI Auditor.lnk
+%APPDATA%\Microsoft\Windows\Start Menu\Programs\AI Auditor
+```
+
 Если нужно удалить локальные данные и логи, также удалите:
 
 ```text

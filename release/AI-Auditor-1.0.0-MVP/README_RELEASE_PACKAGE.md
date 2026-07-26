@@ -15,6 +15,7 @@ C:\ai_auditor\dist\installer\AI-Auditor-Setup-1.0.0.exe
 - `AI-Auditor-Setup-1.0.0.exe`
 - `checksums.txt`
 - `RELEASE_NOTES.md`
+- `RELEASE_QA_CHECKLIST.md`
 
 ## Рекомендуемый tag
 
