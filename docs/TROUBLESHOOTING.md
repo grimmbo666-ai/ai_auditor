@@ -93,4 +93,29 @@ Microsoft Print to PDF
 %LOCALAPPDATA%\AI Auditor\logs
 ```
 
-Если приложение не запускается, пришлите файлы из этой папки разработчику.
+Основной файл:
+
+```text
+%LOCALAPPDATA%\AI Auditor\logs\ai_auditor.log
+```
+
+Если приложение не запускается, также проверьте:
+
+```text
+%LOCALAPPDATA%\AI Auditor\logs\ai_auditor_startup_error.log
+```
+
+## Диагностика runtime
+
+Когда приложение запущено, откройте в браузере:
+
+```text
+http://127.0.0.1:8010/api/diagnostics
+```
+
+Этот endpoint показывает версию, режим запуска, пути к runtime-данным, логам, базе и exports. Он не возвращает содержимое загруженных документов.
+
+Если приложение не запускается или работает нестабильно, пришлите разработчику:
+
+- содержимое `%LOCALAPPDATA%\AI Auditor\logs`;
+- JSON из `/api/diagnostics`, если endpoint открывается.

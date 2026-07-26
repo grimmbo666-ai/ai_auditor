@@ -20,6 +20,7 @@
 - Генерация безопасной рабочей редакции ТЗ в DOCX без выдумывания бизнес-метрик.
 - Генерация ZIP-пакета аудита: исправленное ТЗ, summary, матрица, тесты, метрики и план доработок.
 - Локальная backend-политика: API привязан к loopback-сценарию, CORS разрешён только для `127.0.0.1:8010` и `localhost:8010`.
+- Локальная диагностика: `/api/diagnostics` и файл логов `%LOCALAPPDATA%\AI Auditor\logs\ai_auditor.log`.
 - Portable `AI Auditor.exe`.
 - Windows installer `AI-Auditor-Setup-1.0.0.exe`.
 - Start Menu helper `Uninstall AI Auditor` для удаления MVP-установки и ярлыков.
@@ -35,6 +36,7 @@
 - Исправленное ТЗ DOCX генерируется и имеет корректную DOCX-структуру.
 - ZIP-пакет аудита генерируется и содержит 6 рабочих артефактов.
 - Packaged `AI Auditor.exe` отвечает на `/api/health`.
+- `/api/diagnostics` возвращает runtime-пути и состояние без содержимого документов.
 - Backend отклоняет нелокальный `Host` header и не выдаёт CORS-разрешение для внешнего origin.
 
 ## Известные ограничения MVP

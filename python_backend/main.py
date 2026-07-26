@@ -122,6 +122,30 @@ def health_check():
 def version_check():
     return get_app_version()
 
+
+@app.get("/api/diagnostics")
+def diagnostics_check():
+    log_dir = USER_DATA_DIR / "logs"
+    exports_dir = USER_DATA_DIR / "exports"
+    return {
+        "status": "ok",
+        "version": get_app_version(),
+        "desktop_mode": os.environ.get("AI_AUDITOR_DESKTOP") == "1",
+        "resource_dir": str(BASE_DIR),
+        "user_data_dir": str(USER_DATA_DIR),
+        "log_dir": str(log_dir),
+        "database": {
+            "path": str(DB_PATH),
+            "exists": DB_PATH.exists(),
+        },
+        "exports_dir": {
+            "path": str(exports_dir),
+            "exists": exports_dir.exists(),
+        },
+        "cors_allowed_origins": LOCAL_ORIGINS,
+        "trusted_hosts": ["127.0.0.1", "localhost"],
+    }
+
 @app.post("/api/analyze")
 async def analyze_document(file: UploadFile = File(...)):
     print(f"[ANALYZE] File: {file.filename}")

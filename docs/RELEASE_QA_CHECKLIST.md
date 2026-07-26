@@ -135,6 +135,8 @@ http://127.0.0.1:8010/api/health
 - Приложение не запускается после установки.
 - Не открывается `http://127.0.0.1:8010/?variant=b`.
 - `/api/health` не возвращает `{"status":"ok"}`.
+- `/api/diagnostics` не возвращает `{"status":"ok"}` или содержит содержимое загруженного документа.
+- После запуска packaged app не создаётся `%LOCALAPPDATA%\AI Auditor\logs\ai_auditor.log`.
 - Локальный origin `http://127.0.0.1:8010` не получает CORS header `access-control-allow-origin`.
 - Внешний origin получает CORS header `access-control-allow-origin`.
 - Нелокальный `Host` header не отклоняется с HTTP 400.

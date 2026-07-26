@@ -11,6 +11,7 @@ import logging
 import os
 from pathlib import Path
 import socket
+import sys
 import threading
 import time
 import traceback
@@ -26,6 +27,20 @@ DEFAULT_PORT = 8010
 APP_URL = f"http://{HOST}:{DEFAULT_PORT}/?variant=b"
 
 
+class LoggerWriter:
+    def __init__(self, level: int) -> None:
+        self.level = level
+        self.logger = logging.getLogger("desktop.stdout")
+
+    def write(self, message: str) -> None:
+        message = message.strip()
+        if message:
+            self.logger.log(self.level, message)
+
+    def flush(self) -> None:
+        pass
+
+
 def configure_logging() -> None:
     log_dir = get_user_data_dir() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -34,6 +49,9 @@ def configure_logging() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    sys.stdout = LoggerWriter(logging.INFO)
+    sys.stderr = LoggerWriter(logging.ERROR)
+
 
 
 def is_port_open(host: str, port: int) -> bool:
