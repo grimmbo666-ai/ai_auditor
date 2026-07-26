@@ -60,7 +60,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\smoke_test_rel
 - Убедиться, что созданы ярлыки:
 
 ```text
-%USERPROFILE%\Desktop\AI Auditor.lnk
+%USERPROFILE%\Desktop\AI Auditor.lnk или текущая Windows Desktop folder, например %USERPROFILE%\OneDrive\Desktop\AI Auditor.lnk
 %APPDATA%\Microsoft\Windows\Start Menu\Programs\AI Auditor\AI Auditor.lnk
 ```
 
@@ -137,7 +137,7 @@ http://127.0.0.1:8010/api/health
 
 ```text
 %LOCALAPPDATA%\Programs\AI Auditor
-%USERPROFILE%\Desktop\AI Auditor.lnk
+%USERPROFILE%\Desktop\AI Auditor.lnk или текущая Windows Desktop folder, например %USERPROFILE%\OneDrive\Desktop\AI Auditor.lnk
 %APPDATA%\Microsoft\Windows\Start Menu\Programs\AI Auditor
 ```
 
