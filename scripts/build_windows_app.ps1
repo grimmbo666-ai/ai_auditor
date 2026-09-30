@@ -25,6 +25,14 @@ if (-not (Test-Path $ExePath)) {
 
 Write-Host "Executable created: $ExePath" -ForegroundColor Green
 
+if ($env:AI_AUDITOR_SIGNING_ENABLED -eq "1") {
+    Write-Host "Signing portable executable before embedding it in the installer..." -ForegroundColor Cyan
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ProjectRoot\scripts\sign_windows_artifacts.ps1" -PortableExePath $ExePath -InstallerExePath ""
+    if ($LASTEXITCODE -ne 0) {
+        throw "Portable executable signing failed with exit code $LASTEXITCODE."
+    }
+}
+
 $Inno = Get-Command "iscc.exe" -ErrorAction SilentlyContinue
 if (-not $Inno) {
     $KnownInnoPaths = @(
@@ -57,8 +65,8 @@ if ($Inno) {
 }
 
 if ($env:AI_AUDITOR_SIGNING_ENABLED -eq "1") {
-    Write-Host "Signing Windows artifacts..." -ForegroundColor Cyan
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ProjectRoot\scripts\sign_windows_artifacts.ps1" -PortableExePath $ExePath -InstallerExePath $InstallerExePath
+    Write-Host "Signing installer..." -ForegroundColor Cyan
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ProjectRoot\scripts\sign_windows_artifacts.ps1" -PortableExePath "" -InstallerExePath $InstallerExePath
     if ($LASTEXITCODE -ne 0) {
         throw "Code signing failed with exit code $LASTEXITCODE. Check certificate configuration and signtool output."
     }

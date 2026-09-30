@@ -11,11 +11,8 @@ $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Resolve-Path "$PSScriptRoot\.."
 
-if (-not $PortableExePath) {
+if (-not $PortableExePath -and -not $InstallerExePath) {
     $PortableExePath = Join-Path $ProjectRoot "dist\AI Auditor.exe"
-}
-
-if (-not $InstallerExePath) {
     $InstallerExePath = Join-Path $ProjectRoot "dist\installer\AI-Auditor-Setup-1.0.0.exe"
 }
 
@@ -75,10 +72,12 @@ function Invoke-SignTool([string]$FilePath) {
 $SignTool = Find-SignTool
 Write-Host "Using signtool: $SignTool" -ForegroundColor DarkGray
 
-Assert-FileExists $PortableExePath "Portable executable"
-Assert-FileExists $InstallerExePath "Installer executable"
-
-Invoke-SignTool $PortableExePath
-Invoke-SignTool $InstallerExePath
+if ($PortableExePath) {
+    Assert-FileExists $PortableExePath "Portable executable"
+    Invoke-SignTool $PortableExePath
+}
+if ($InstallerExePath -and (Test-Path -LiteralPath $InstallerExePath)) {
+    Invoke-SignTool $InstallerExePath
+}
 
 Write-Host "Windows artifacts signed and verified." -ForegroundColor Green

@@ -12,6 +12,8 @@ Do not use a self-signed certificate for public releases. It does not build Smar
   - a local `.pfx` file, or
   - a certificate installed in the Windows certificate store with a known thumbprint.
 
+Use a certificate issued to the real legal seller/publisher name. Confirm CA validation, key custody, renewal, timestamping, and whether the provider requires a hardware token/HSM before purchase. Do not generate a self-signed certificate for customer-facing releases. A real certificate and its protected private key must be supplied by the publisher; this repository intentionally has no certificate.
+
 Secrets are intentionally not committed. `.pfx` and `.p12` files are ignored by Git.
 
 ## Option A: sign with PFX
@@ -28,6 +30,8 @@ The build signs:
 
 - `dist\AI Auditor.exe`
 - `dist\installer\AI-Auditor-Setup-1.0.0.exe`
+
+The build signs the portable EXE first, embeds that already-signed binary into the installer, and signs the installer after packaging. This ensures both the downloaded portable app and the installed application binary have signatures.
 
 ## Option B: sign with certificate thumbprint
 
@@ -63,6 +67,16 @@ signtool verify /pa /v "dist\installer\AI-Auditor-Setup-1.0.0.exe"
 ```
 
 The signing script runs this verification automatically after signing.
+
+## CI and key custody
+
+- Keep PFX/password or hardware signing credentials in an approved secret store; never commit them or place them in build logs.
+- Restrict release signing to trusted release maintainers and tag-protected CI jobs.
+- Prefer a hardware-backed key or managed signing service when available.
+- Do not sign artifacts if the expected publisher subject/thumbprint is not verified.
+- Keep timestamping enabled so signatures can remain valid after the certificate expires.
+
+No valid code-signing certificate is currently installed/configured for this project. Until the publisher supplies one, artifacts remain unsigned and Windows SmartScreen warnings are expected.
 
 ## Release order after signing
 

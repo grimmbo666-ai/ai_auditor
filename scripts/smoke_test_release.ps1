@@ -176,6 +176,20 @@ try {
     Assert-True ($diagnostics.desktop_mode -eq $true) "Expected diagnostics.desktop_mode=true: $($diagnosticsResponse.Content)"
     Write-Host "[ok] /api/diagnostics desktop_mode=true" -ForegroundColor Green
 
+    Write-Step "Checking packaged legal and licensing routes"
+    foreach ($route in @("/legal/eula", "/legal/privacy", "/legal/third-party")) {
+        $legalResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "$BaseUrl$route" -TimeoutSec 15
+        Assert-True ([int]$legalResponse.StatusCode -eq 200) "$route returned HTTP $([int]$legalResponse.StatusCode)"
+        Assert-True (-not [string]::IsNullOrWhiteSpace($legalResponse.Content)) "$route returned an empty document"
+        Write-Host "[ok] $route" -ForegroundColor Green
+    }
+
+    $licenseResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "$BaseUrl/api/license" -TimeoutSec 15
+    $licenseState = $licenseResponse.Content | ConvertFrom-Json
+    Assert-True ([int]$licenseResponse.StatusCode -eq 200) "/api/license returned HTTP $([int]$licenseResponse.StatusCode)"
+    Assert-True ($licenseState.status -eq "not_configured") "Expected license status not_configured without an issuer public key: $($licenseResponse.Content)"
+    Write-Host "[ok] /api/license not_configured without an issuer key" -ForegroundColor Green
+
     Write-Step "Checking CORS allowlist"
     $localCors = Invoke-Http "OPTIONS" $HealthUrl @{ "Origin" = "http://127.0.0.1:8010"; "Access-Control-Request-Method" = "GET" }
     $localAllowOrigin = Get-HeaderValue $localCors "Access-Control-Allow-Origin"

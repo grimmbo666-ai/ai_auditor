@@ -16,6 +16,7 @@ import re
 import shutil
 import urllib.error
 import urllib.request
+from html import escape
 from typing import Dict, List
 
 from auditor.parser import DocumentParseError, DocumentParser
@@ -26,6 +27,7 @@ from auditor.report_generator import PDFReportGenerator
 from auditor.templates_manager import templates_manager
 from auditor.fixed_doc_generator import SmartFixedDocumentGenerator
 from auditor.deliverables_generator import deliverables_generator, safe_filename
+from auditor.licensing import verify_license
 
 def get_resource_dir() -> Path:
     """Return the directory that contains bundled/static backend resources."""
@@ -51,6 +53,8 @@ PROJECT_ROOT = BASE_DIR.parent if BASE_DIR.name == "python_backend" else BASE_DI
 VERSION_PATH = PROJECT_ROOT / "version.json"
 GITHUB_RELEASE_API_URL = "https://api.github.com/repos/grimmbo666-ai/ai_auditor/releases?per_page=10"
 GITHUB_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor/releases/tag/v1.0.0-mvp"
+LICENSE_PATH = USER_DATA_DIR / "license.json"
+LICENSE_PUBLIC_KEY_PATH = Path(os.environ.get("AI_AUDITOR_LICENSE_PUBLIC_KEY", str(PROJECT_ROOT / "licensing" / "issuer_public_key.pem")))
 
 
 def get_app_version() -> Dict[str, str]:
@@ -92,6 +96,26 @@ def get_ocr_status() -> Dict[str, object]:
         "language": os.environ.get("AI_AUDITOR_OCR_LANG", "rus+eng"),
         "max_pages": int(os.environ.get("AI_AUDITOR_OCR_MAX_PAGES", "20")),
     }
+
+
+def get_license_status() -> Dict[str, object]:
+    if not LICENSE_PUBLIC_KEY_PATH.is_file():
+        return {"configured": False, "licensed": False, "status": "not_configured", "message": "Лицензирование пока не настроено издателем."}
+    if not LICENSE_PATH.is_file():
+        return {"configured": True, "licensed": False, "status": "unlicensed", "message": "Лицензия не установлена."}
+    try:
+        payload = verify_license(json.loads(LICENSE_PATH.read_text(encoding="utf-8")), LICENSE_PUBLIC_KEY_PATH)
+        return {
+            "configured": True,
+            "licensed": True,
+            "status": "valid",
+            "license_id": payload["license_id"],
+            "customer": payload["customer"],
+            "expires_at": payload.get("expires_at"),
+            "edition": payload.get("edition", "commercial"),
+        }
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return {"configured": True, "licensed": False, "status": "invalid", "message": str(exc)}
 
 
 def fetch_latest_github_release() -> Dict:
@@ -210,12 +234,37 @@ def version_check():
     return get_app_version()
 
 
+@app.get("/api/license")
+def license_status():
+    return get_license_status()
+
+
+@app.post("/api/license/import")
+async def import_license(file: UploadFile = File(...)):
+    if not LICENSE_PUBLIC_KEY_PATH.is_file():
+        raise HTTPException(status_code=503, detail="Лицензирование ещё не настроено издателем.")
+    if Path(file.filename or "").suffix.lower() not in {".json", ".license"}:
+        raise HTTPException(status_code=400, detail="Выберите файл лицензии .license или .json.")
+    raw = await file.read(64 * 1024 + 1)
+    if len(raw) > 64 * 1024:
+        raise HTTPException(status_code=413, detail="Файл лицензии превышает 64 КБ.")
+    try:
+        document = json.loads(raw.decode("utf-8-sig"))
+        payload = verify_license(document, LICENSE_PUBLIC_KEY_PATH)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, OSError) as exc:
+        raise HTTPException(status_code=422, detail=f"Лицензия не принята: {exc}") from exc
+    temp_path = LICENSE_PATH.with_suffix(".tmp")
+    temp_path.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
+    temp_path.replace(LICENSE_PATH)
+    return {"status": "valid", "license_id": payload["license_id"], "customer": payload["customer"]}
+
+
 @app.get("/api/updates/check")
 def updates_check():
     current = get_app_version()
     try:
         release = fetch_latest_github_release()
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError) as exc:
         return {
             "status": "unavailable",
             "message": "Автопроверка обновлений недоступна. Откройте страницу релиза вручную и сравните версию/checksums.",
@@ -279,6 +328,7 @@ def diagnostics_check():
             "exists": exports_dir.exists(),
         },
         "ocr": get_ocr_status(),
+        "license": get_license_status(),
         "cors_allowed_origins": LOCAL_ORIGINS,
         "trusted_hosts": ["127.0.0.1", "localhost"],
     }
@@ -874,6 +924,26 @@ async def full_analysis_from_file(file: UploadFile = File(...)):
 @app.get("/")
 async def root():
     return FileResponse(BASE_DIR / "static" / "variant-b.html")
+
+
+@app.get("/legal/{document}")
+async def legal_document(document: str):
+    documents = {
+        "eula": ("EULA.md", "Лицензионное соглашение"),
+        "privacy": ("PRIVACY_POLICY.md", "Политика конфиденциальности"),
+        "third-party": ("THIRD_PARTY_NOTICES.md", "Сторонние компоненты"),
+    }
+    entry = documents.get(document)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Legal document not found")
+    path = PROJECT_ROOT / "legal" / entry[0]
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Legal document is not bundled")
+    content = escape(path.read_text(encoding="utf-8"))
+    return Response(
+        f"<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width'><title>{entry[1]}</title><body style='max-width:900px;margin:40px auto;padding:0 20px;font:16px/1.6 Segoe UI,Arial,sans-serif'><h1>{entry[1]}</h1><pre style='white-space:pre-wrap;font:inherit'>{content}</pre></body></html>",
+        media_type="text/html; charset=utf-8",
+    )
 
 
 @app.get("/variants/{variant_id}")

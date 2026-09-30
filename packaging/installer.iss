@@ -43,6 +43,7 @@ Name: "desktopicon"; Description: "Создать ярлык на рабочем
 
 [Files]
 Source: "..\dist\AI Auditor.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\legal\*.md"; DestDir: "{app}\legal"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"

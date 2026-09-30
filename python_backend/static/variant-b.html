@@ -22,6 +22,7 @@
                 <a href="#historyList">История</a>
                 <button type="button" id="quickStartBtn" class="nav-button">Быстрый старт</button>
                 <button type="button" id="updatesBtn" class="nav-button">Обновления</button>
+                <button type="button" id="aboutBtn" class="nav-button">О программе</button>
                 <button type="button" id="diagnosticsBtn" class="nav-button">Диагностика</button>
             </div>
         </nav>
@@ -128,11 +129,17 @@
                 </div>
                 <div>
                     <strong>PDF-сканы</strong>
-                    <p>Если установлен Tesseract OCR с русским языком, AI Auditor попробует распознать PDF-скан локально. Если OCR недоступен, сохраните документ как DOCX/TXT.</p>
+                    <p id="ocrGuideStatus">AI Auditor проверит доступность локального OCR. Документы не отправляются во внешний сервис.</p>
+                    <ol>
+                        <li>Установите Tesseract OCR для Windows.</li>
+                        <li>В установщике выберите Russian language data (`rus`).</li>
+                        <li>Перезапустите AI Auditor и проверьте OCR в разделе «Диагностика».</li>
+                    </ol>
+                    <a href="https://github.com/UB-Mannheim/tesseract/wiki" target="_blank" rel="noopener">Инструкция и установщик Tesseract</a>
                 </div>
                 <div>
                     <strong>Поддержка</strong>
-                    <p>Нажмите “Диагностика”, чтобы скопировать безопасные данные: версию, режим запуска, папки данных и логов без содержимого документов.</p>
+                    <p>Откройте «О программе» → «Поддержка», чтобы скопировать безопасные данные: версию, OCR и пути логов без содержимого документов.</p>
                 </div>
             </div>
         </section>
@@ -147,6 +154,29 @@
             </div>
             <div id="updatesSummary" class="diagnostics-grid"></div>
             <div id="updatesActions" class="button-row" style="margin-top: 16px"></div>
+        </section>
+
+        <section id="aboutPanel" class="about-panel" aria-live="polite">
+            <div class="section-title">
+                <div>
+                    <h3>О программе и лицензия</h3>
+                    <p class="muted">Локальный аудит требований. Ваши документы остаются на этом компьютере.</p>
+                </div>
+                <button type="button" class="secondary" id="hideAboutBtn">Скрыть</button>
+            </div>
+            <div id="aboutSummary" class="diagnostics-grid"></div>
+            <div class="about-actions">
+                <label class="license-import">Установить файл лицензии (.license / .json)
+                    <input type="file" id="licenseFile" accept=".license,.json">
+                </label>
+                <button type="button" class="secondary" id="installLicenseBtn">Проверить и установить лицензию</button>
+            </div>
+            <p id="licenseMessage" class="muted" role="status"></p>
+            <p class="muted">Аналитические результаты могут содержать ошибки или пропуски. Проверяйте выводы специалистом; программа не является юридическим заключением и не гарантирует соответствие стандартам.</p>
+            <div class="quick-start-notes">
+                <div><strong>Поддержка</strong><p>Подготовьте диагностику без документов и приложите её к обращению продавцу/поставщику AI Auditor.</p><button type="button" class="secondary" id="copySupportBtn">Скопировать данные поддержки</button></div>
+                <div><strong>Документы</strong><p><a href="/legal/eula" target="_blank">Лицензионное соглашение</a> · <a href="/legal/privacy" target="_blank">Политика конфиденциальности</a> · <a href="/legal/third-party" target="_blank">Сторонние компоненты</a></p></div>
+            </div>
         </section>
 
         <section id="diagnosticsPanel" class="diagnostics-panel" aria-live="polite">

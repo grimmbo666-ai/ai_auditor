@@ -9,7 +9,12 @@ datas = [
     (str(backend_dir / "static"), "static"),
     (str(backend_dir / "templates"), "templates"),
     (str(project_root / "version.json"), "."),
+    (str(project_root / "legal"), "legal"),
 ]
+
+issuer_public_key = project_root / "licensing" / "issuer_public_key.pem"
+if issuer_public_key.is_file():
+    datas.append((str(issuer_public_key), "licensing"))
 
 hiddenimports = [
     "fastapi",
@@ -39,6 +44,8 @@ hiddenimports = [
     "auditor.traceability_matrix",
     "auditor.test_generator",
     "auditor.risk_analyzer",
+    "auditor.licensing",
+    "cryptography.hazmat.primitives.asymmetric.ed25519",
 ]
 
 a = Analysis(

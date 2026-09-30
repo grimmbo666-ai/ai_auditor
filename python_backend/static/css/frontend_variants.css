@@ -760,7 +760,8 @@ button.secondary,
 
 .diagnostics-panel,
 .updates-panel,
-.quick-start-panel {
+.quick-start-panel,
+.about-panel {
     display: none;
     margin: 24px 0;
     padding: 24px;
@@ -817,6 +818,29 @@ button.secondary,
     background: rgba(0, 0, 0, 0.18);
     color: var(--text);
     white-space: pre-wrap;
+}
+
+.about-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 18px;
+}
+
+.license-import {
+    display: inline-flex;
+    align-items: center;
+    min-height: 42px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.license-import input {
+    max-width: 230px;
+    margin-left: 10px;
 }
 
 .quick-start-grid {

@@ -1252,8 +1252,8 @@ function hideQuickStart() {
     hide('quickStartPanel');
 }
 
-async function checkUpdates() {
-    clearError();
+async function checkUpdates(silent = false) {
+    if (!silent) clearError();
     const panel = $('updatesPanel');
     const summary = $('updatesSummary');
     const actions = $('updatesActions');
@@ -1261,9 +1261,14 @@ async function checkUpdates() {
         return;
     }
 
-    panel.style.display = 'block';
-    summary.innerHTML = '<div class="diagnostics-item"><span>Статус</span><strong>Проверяю GitHub Release...</strong></div>';
-    actions.innerHTML = '';
+    const lastCheck = Number(localStorage.getItem('aiAuditorUpdateCheckAt') || 0);
+    if (silent && Date.now() - lastCheck < 24 * 60 * 60 * 1000) return;
+
+    if (!silent) {
+        panel.style.display = 'block';
+        summary.innerHTML = '<div class="diagnostics-item"><span>Статус</span><strong>Проверяю GitHub Release...</strong></div>';
+        actions.innerHTML = '';
+    }
 
     try {
         const response = await fetch('/api/updates/check', { method: 'GET' });
@@ -1271,11 +1276,74 @@ async function checkUpdates() {
         if (!response.ok) {
             throw new Error(data.message || data.detail || 'Не удалось проверить обновления.');
         }
-        summary.innerHTML = renderUpdatesSummary(data);
-        actions.innerHTML = data.release_url ? `<a class="secondary link-button" href="${escapeHtml(data.release_url)}" target="_blank" rel="noopener">Открыть страницу обновления</a>` : '';
+        if (data.update_available) $('updatesBtn').textContent = 'Обновление доступно';
+        localStorage.setItem('aiAuditorUpdateCheckAt', String(Date.now()));
+        localStorage.setItem('aiAuditorUpdateCheckResult', JSON.stringify(data));
+        if (!silent) {
+            summary.innerHTML = renderUpdatesSummary(data);
+            actions.innerHTML = data.release_url ? `<a class="secondary link-button" href="${escapeHtml(data.release_url)}" target="_blank" rel="noopener">Открыть страницу обновления</a>` : '';
+        }
     } catch (error) {
-        summary.innerHTML = `<div class="diagnostics-item diagnostics-item--error"><span>Статус</span><strong>${escapeHtml(error?.message || 'Ошибка проверки обновлений')}</strong></div>`;
-        actions.innerHTML = '<a class="secondary link-button" href="https://github.com/grimmbo666-ai/ai_auditor/releases/latest" target="_blank" rel="noopener">Открыть GitHub Release вручную</a>';
+        if (!silent) {
+            summary.innerHTML = `<div class="diagnostics-item diagnostics-item--error"><span>Статус</span><strong>${escapeHtml(error?.message || 'Ошибка проверки обновлений')}</strong></div>`;
+            actions.innerHTML = '<a class="secondary link-button" href="https://github.com/grimmbo666-ai/ai_auditor/releases/latest" target="_blank" rel="noopener">Открыть GitHub Release вручную</a>';
+        }
+    }
+}
+
+async function showAbout() {
+    const panel = $('aboutPanel');
+    const summary = $('aboutSummary');
+    if (!panel || !summary) return;
+    panel.style.display = 'block';
+    summary.innerHTML = '<div class="diagnostics-item"><span>Статус</span><strong>Загружаю сведения...</strong></div>';
+    try {
+        const [versionResponse, licenseResponse, diagnosticsResponse] = await Promise.all([
+            fetch('/api/version'), fetch('/api/license'), fetch('/api/diagnostics')
+        ]);
+        if (!versionResponse.ok || !licenseResponse.ok || !diagnosticsResponse.ok) throw new Error('Не удалось загрузить сведения.');
+        const version = await versionResponse.json();
+        const license = await licenseResponse.json();
+        const diagnostics = await diagnosticsResponse.json();
+        lastDiagnosticsText = JSON.stringify({ app: version.name, version: version.version, desktop_mode: diagnostics.desktop_mode, ocr: diagnostics.ocr, user_data_dir: diagnostics.user_data_dir, log_dir: diagnostics.log_dir }, null, 2);
+        summary.innerHTML = [
+            ['Продукт', `${version.name || 'AI Auditor'} ${version.version || ''}`],
+            ['Лицензия', license.licensed ? `Активна: ${license.customer} (${license.expires_at || 'без срока'})` : license.message || 'Не установлена'],
+            ['OCR', diagnostics.ocr?.available ? `Доступен, язык ${diagnostics.ocr.language || 'rus+eng'}` : 'Не установлен'],
+            ['Конфиденциальность', 'Анализ документов локальный']
+        ].map(([label, value]) => `<div class="diagnostics-item"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('');
+        $('licenseMessage').textContent = license.configured ? (license.message || 'Лицензирование готово к импорту файла.') : license.message;
+        $('ocrGuideStatus').textContent = diagnostics.ocr?.available
+            ? `Tesseract найден (${diagnostics.ocr.language || 'rus+eng'}). PDF-сканы распознаются локально.`
+            : 'Tesseract не найден. Установите Tesseract OCR и Russian language data (rus), затем перезапустите приложение.';
+    } catch (error) {
+        summary.innerHTML = `<div class="diagnostics-item diagnostics-item--error"><span>Ошибка</span><strong>${escapeHtml(error?.message || 'Не удалось загрузить сведения')}</strong></div>`;
+    }
+}
+
+async function copySupportData() {
+    if (!lastDiagnosticsText) await showAbout();
+    if (lastDiagnosticsText) copyText(lastDiagnosticsText);
+}
+
+async function installLicense() {
+    const file = $('licenseFile')?.files?.[0];
+    const message = $('licenseMessage');
+    if (!file) {
+        message.textContent = 'Сначала выберите файл лицензии.';
+        return;
+    }
+    const form = new FormData();
+    form.append('file', file);
+    message.textContent = 'Проверяю подпись лицензии локально...';
+    try {
+        const response = await fetch('/api/license/import', { method: 'POST', body: form });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Лицензия не принята.');
+        message.textContent = `Лицензия ${data.license_id} установлена для ${data.customer}.`;
+        await showAbout();
+    } catch (error) {
+        message.textContent = error?.message || 'Не удалось установить лицензию.';
     }
 }
 
@@ -1357,6 +1425,10 @@ document.addEventListener('DOMContentLoaded', () => {
     $('hideQuickStartBtn')?.addEventListener('click', hideQuickStart);
     $('updatesBtn')?.addEventListener('click', checkUpdates);
     $('hideUpdatesBtn')?.addEventListener('click', hideUpdates);
+    $('aboutBtn')?.addEventListener('click', showAbout);
+    $('hideAboutBtn')?.addEventListener('click', () => hide('aboutPanel'));
+    $('installLicenseBtn')?.addEventListener('click', installLicense);
+    $('copySupportBtn')?.addEventListener('click', copySupportData);
     $('diagnosticsBtn')?.addEventListener('click', showDiagnostics);
     $('copyDiagnosticsBtn')?.addEventListener('click', copyDiagnostics);
     $('hideDiagnosticsBtn')?.addEventListener('click', hideDiagnostics);
@@ -1369,4 +1441,26 @@ document.addEventListener('DOMContentLoaded', () => {
     bindTabs();
     renderHistory();
     renderComparison();
+    window.setTimeout(async () => {
+        try {
+            const response = await fetch('/api/diagnostics');
+            if (!response.ok) return;
+            const diagnostics = await response.json();
+            const status = $('ocrGuideStatus');
+            if (status) {
+                status.textContent = diagnostics.ocr?.available
+                    ? `Tesseract найден (${diagnostics.ocr.language || 'rus+eng'}). PDF-сканы распознаются локально.`
+                    : 'Tesseract не найден. Установите Tesseract OCR и Russian language data (rus), затем перезапустите приложение.';
+            }
+        } catch (_) {
+            // The local guide remains usable even if diagnostics are unavailable.
+        }
+    }, 500);
+    try {
+        const cachedUpdateResult = JSON.parse(localStorage.getItem('aiAuditorUpdateCheckResult') || 'null');
+        if (cachedUpdateResult?.update_available) $('updatesBtn').textContent = 'Обновление доступно';
+    } catch (_) {
+        localStorage.removeItem('aiAuditorUpdateCheckResult');
+    }
+    window.setTimeout(() => checkUpdates(true), 1200);
 });
