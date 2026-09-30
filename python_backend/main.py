@@ -15,6 +15,7 @@ import zipfile
 import re
 import shutil
 import subprocess
+import ssl
 import urllib.error
 import urllib.request
 from html import escape
@@ -29,6 +30,11 @@ from auditor.templates_manager import templates_manager
 from auditor.fixed_doc_generator import SmartFixedDocumentGenerator
 from auditor.deliverables_generator import deliverables_generator, safe_filename
 from auditor.licensing import verify_license
+
+try:
+    import certifi
+except ImportError:
+    certifi = None
 
 def get_resource_dir() -> Path:
     """Return the directory that contains bundled/static backend resources."""
@@ -54,7 +60,7 @@ PROJECT_ROOT = BASE_DIR.parent if BASE_DIR.name == "python_backend" else BASE_DI
 VERSION_PATH = PROJECT_ROOT / "version.json"
 GITHUB_RELEASE_API_URL = "https://api.github.com/repos/grimmbo666-ai/ai_auditor_releases/releases?per_page=10"
 GITHUB_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor_releases/releases/latest"
-GITHUB_PREVIEW_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor_releases/releases/tag/v1.0.1-preview.1"
+GITHUB_PREVIEW_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor_releases/releases/tag/v1.0.1-preview.2"
 LICENSE_PATH = USER_DATA_DIR / "license.json"
 LICENSE_PUBLIC_KEY_PATH = Path(os.environ.get("AI_AUDITOR_LICENSE_PUBLIC_KEY", str(PROJECT_ROOT / "licensing" / "issuer_public_key.pem")))
 
@@ -62,7 +68,7 @@ LICENSE_PUBLIC_KEY_PATH = Path(os.environ.get("AI_AUDITOR_LICENSE_PUBLIC_KEY", s
 def get_app_version() -> Dict[str, str]:
     default_version = {
         "name": "AI Auditor",
-        "version": "1.0.1-preview.1",
+        "version": "1.0.1-preview.2",
         "channel": "preview",
         "release_date": "2026-09-30",
         "ui": "Variant B",
@@ -138,7 +144,8 @@ def fetch_latest_github_release(allow_prerelease: bool = False) -> Dict:
         GITHUB_RELEASE_API_URL,
         headers={"Accept": "application/vnd.github+json", "User-Agent": "AI-Auditor-Update-Check"},
     )
-    with urllib.request.urlopen(request, timeout=8) as response:
+    ssl_context = ssl.create_default_context(cafile=certifi.where()) if certifi else ssl.create_default_context()
+    with urllib.request.urlopen(request, timeout=8, context=ssl_context) as response:
         releases = json.loads(response.read().decode("utf-8"))
 
     if not isinstance(releases, list):

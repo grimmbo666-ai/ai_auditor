@@ -1,6 +1,6 @@
 # AI Auditor 1.0.0 MVP
 
-> Текущая публикация в `ai_auditor_releases` — предварительная тестовая сборка, не коммерческий релиз. Файлы не подписаны сертификатом издателя, и чистая Windows QA не завершена. См. `PREVIEW_NOTES.md` в assets релиза.
+> Текущая публикация `v1.0.1-preview.2` в `ai_auditor_releases` — предварительная тестовая сборка, не коммерческий релиз. Файлы не подписаны сертификатом издателя. См. `PREVIEW_NOTES.md` в assets релиза.
 
 Дата: 2026-07-23
 
@@ -70,17 +70,16 @@
 ## Известные ограничения MVP
 
 - `.exe` не подписан code-signing сертификатом, поэтому Windows может показывать предупреждение неизвестного издателя.
-- Проверка на полностью чистой Windows-машине ещё нужна перед публичной раздачей.
+- Установка, локальные API и updater проверены в Windows Sandbox на чистой Windows 10 x64.
 - Полностью автоматической самозамены `.exe` пока нет; есть безопасная проверка обновлений и ручная установка новой версии поверх старой.
 - Code signing не включён: для подписи необходим реальный CA-сертификат, оформленный на фактического издателя; действующего сертификата в среде сборки нет.
 - EULA, Privacy Policy и third-party notices являются незавершёнными шаблонами до заполнения реквизитов/юрисдикции, проверки юристом и полного dependency license audit.
-- Чистая QA на Windows Sandbox/VM не пройдена: в текущей среде Windows Sandbox недоступен без административных прав.
 - История frontend хранится в браузере, backend history хранится в `%LOCALAPPDATA%\AI Auditor`.
 - OCR требует установленный Tesseract OCR. Для русскоязычных сканов нужен Russian language data (`rus.traineddata`); без него качество русского OCR будет низким.
 
 ## Основные файлы сборки
 
 - Portable app: `dist\AI Auditor.exe`
-- Installer: `dist\installer\AI-Auditor-Setup-1.0.0.exe`
+- Installer: `dist\installer\AI-Auditor-Setup-1.0.1.exe`
 - Build script: `scripts\build_windows_app.ps1`
 - Version metadata: `version.json`

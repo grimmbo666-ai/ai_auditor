@@ -1286,7 +1286,7 @@ async function checkUpdates(silent = false) {
     } catch (error) {
         if (!silent) {
             summary.innerHTML = `<div class="diagnostics-item diagnostics-item--error"><span>Статус</span><strong>${escapeHtml(error?.message || 'Ошибка проверки обновлений')}</strong></div>`;
-            actions.innerHTML = '<a class="secondary link-button" href="https://github.com/grimmbo666-ai/ai_auditor_releases/releases/tag/v1.0.1-preview.1" target="_blank" rel="noopener">Открыть GitHub Release вручную</a>';
+            actions.innerHTML = '<a class="secondary link-button" href="https://github.com/grimmbo666-ai/ai_auditor_releases/releases/tag/v1.0.1-preview.2" target="_blank" rel="noopener">Открыть GitHub Release вручную</a>';
         }
     }
 }

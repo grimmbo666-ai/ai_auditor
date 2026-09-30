@@ -6,6 +6,7 @@ import base64
 import json
 import sys
 import tempfile
+import ssl
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -90,10 +91,32 @@ def main_test() -> None:
     try:
         response = client.get("/api/updates/check")
         assert response.status_code == 200 and response.json()["status"] == "unavailable"
-        assert response.json()["release_url"].endswith("/releases/tag/v1.0.1-preview.1")
+        assert response.json()["release_url"].endswith("/releases/tag/v1.0.1-preview.2")
     finally:
         main.fetch_latest_github_release = previous_fetch
     print("[ok] update check degrades safely offline")
+
+    previous_urlopen = main.urllib.request.urlopen
+    captured = {}
+
+    def fake_urlopen(request, timeout, context):
+        captured["request"] = request
+        captured["timeout"] = timeout
+        captured["context"] = context
+        return type("Response", (), {
+            "__enter__": lambda self: self,
+            "__exit__": lambda self, *_args: None,
+            "read": lambda self: b'[{"tag_name":"v1.0.1-preview.2","draft":false,"prerelease":true}]',
+        })()
+
+    main.urllib.request.urlopen = fake_urlopen
+    try:
+        main.fetch_latest_github_release(allow_prerelease=True)
+        assert isinstance(captured["context"], ssl.SSLContext)
+        assert captured["timeout"] == 8
+    finally:
+        main.urllib.request.urlopen = previous_urlopen
+    print("[ok] update check uses a certificate-verifying SSL context")
 
     previous_fetch = main.fetch_latest_github_release
     main.fetch_latest_github_release = lambda **_kwargs: {
