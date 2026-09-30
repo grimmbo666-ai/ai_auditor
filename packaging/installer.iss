@@ -1,5 +1,5 @@
 #define MyAppName "AI Auditor"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "AI Auditor"
 #define MyAppExeName "AI Auditor.exe"
 #define MyAppId "{{7E5E0C90-CC56-4E9C-9DC2-A9A32A5B4034}"
@@ -9,8 +9,8 @@ AppId={#MyAppId}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-AppSupportURL=https://github.com/grimmbo666-ai/ai_auditor/issues
-AppUpdatesURL=https://github.com/grimmbo666-ai/ai_auditor/releases
+AppSupportURL=https://github.com/grimmbo666-ai/ai_auditor_releases/issues
+AppUpdatesURL=https://github.com/grimmbo666-ai/ai_auditor_releases/releases
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes

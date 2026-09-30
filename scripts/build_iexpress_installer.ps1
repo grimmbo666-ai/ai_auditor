@@ -5,7 +5,7 @@ $DistDir = Join-Path $ProjectRoot "dist"
 $ExePath = Join-Path $DistDir "AI Auditor.exe"
 $PayloadDir = Join-Path $ProjectRoot "build\installer_payload"
 $InstallerDir = Join-Path $DistDir "installer"
-$InstallerPath = Join-Path $InstallerDir "AI-Auditor-Setup-1.0.0.exe"
+$InstallerPath = Join-Path $InstallerDir "AI-Auditor-Setup-1.0.1.exe"
 $SedPath = Join-Path $ProjectRoot "build\ai_auditor_iexpress.sed"
 $IExpress = Join-Path $env:WINDIR "System32\iexpress.exe"
 

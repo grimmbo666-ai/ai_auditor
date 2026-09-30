@@ -5,7 +5,7 @@ $BackendDir = Join-Path $ProjectRoot "python_backend"
 $VenvPython = Join-Path $BackendDir "venv\Scripts\python.exe"
 $SpecFile = Join-Path $ProjectRoot "packaging\ai_auditor_windows.spec"
 $InstallerScript = Join-Path $ProjectRoot "packaging\installer.iss"
-$InstallerExePath = Join-Path $ProjectRoot "dist\installer\AI-Auditor-Setup-1.0.0.exe"
+$InstallerExePath = Join-Path $ProjectRoot "dist\installer\AI-Auditor-Setup-1.0.1.exe"
 
 if (-not (Test-Path $VenvPython)) {
     throw "Python venv not found: $VenvPython. Install backend dependencies first."

@@ -52,8 +52,9 @@ BASE_DIR = get_resource_dir()
 USER_DATA_DIR = get_user_data_dir()
 PROJECT_ROOT = BASE_DIR.parent if BASE_DIR.name == "python_backend" else BASE_DIR
 VERSION_PATH = PROJECT_ROOT / "version.json"
-GITHUB_RELEASE_API_URL = "https://api.github.com/repos/grimmbo666-ai/ai_auditor/releases?per_page=10"
-GITHUB_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor/releases/latest"
+GITHUB_RELEASE_API_URL = "https://api.github.com/repos/grimmbo666-ai/ai_auditor_releases/releases?per_page=10"
+GITHUB_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor_releases/releases/latest"
+GITHUB_PREVIEW_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor_releases/releases/tag/v1.0.1-preview.1"
 LICENSE_PATH = USER_DATA_DIR / "license.json"
 LICENSE_PUBLIC_KEY_PATH = Path(os.environ.get("AI_AUDITOR_LICENSE_PUBLIC_KEY", str(PROJECT_ROOT / "licensing" / "issuer_public_key.pem")))
 
@@ -61,9 +62,9 @@ LICENSE_PUBLIC_KEY_PATH = Path(os.environ.get("AI_AUDITOR_LICENSE_PUBLIC_KEY", s
 def get_app_version() -> Dict[str, str]:
     default_version = {
         "name": "AI Auditor",
-        "version": "1.0.0-mvp",
-        "channel": "mvp",
-        "release_date": "2026-07-23",
+        "version": "1.0.1-preview.1",
+        "channel": "preview",
+        "release_date": "2026-09-30",
         "ui": "Variant B",
     }
     if VERSION_PATH.exists():
@@ -132,7 +133,7 @@ def get_license_status() -> Dict[str, object]:
         return {"configured": True, "licensed": False, "status": "invalid", "message": str(exc)}
 
 
-def fetch_latest_github_release() -> Dict:
+def fetch_latest_github_release(allow_prerelease: bool = False) -> Dict:
     request = urllib.request.Request(
         GITHUB_RELEASE_API_URL,
         headers={"Accept": "application/vnd.github+json", "User-Agent": "AI-Auditor-Update-Check"},
@@ -143,13 +144,15 @@ def fetch_latest_github_release() -> Dict:
     if not isinstance(releases, list):
         raise ValueError("GitHub releases response is not a list")
 
-    release = select_stable_release(releases)
+    release = select_stable_release(releases, allow_prerelease=allow_prerelease)
     if not release:
         raise ValueError("No published GitHub releases found")
     return release
 
 
-def select_stable_release(releases: List[Dict]) -> Dict | None:
+def select_stable_release(releases: List[Dict], allow_prerelease: bool = False) -> Dict | None:
+    if allow_prerelease:
+        return next((item for item in releases if not item.get("draft")), None)
     return next((item for item in releases if not item.get("draft") and not item.get("prerelease")), None)
 
 
@@ -281,7 +284,7 @@ async def import_license(file: UploadFile = File(...)):
 def updates_check():
     current = get_app_version()
     try:
-        release = fetch_latest_github_release()
+        release = fetch_latest_github_release(allow_prerelease=current.get("channel") in {"mvp", "preview", "beta"})
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError) as exc:
         return {
             "status": "unavailable",
@@ -292,7 +295,7 @@ def updates_check():
             "latest_tag": "unknown",
             "update_available": False,
             "published_at": None,
-            "release_url": GITHUB_RELEASE_URL,
+            "release_url": GITHUB_PREVIEW_RELEASE_URL if current.get("channel") in {"mvp", "preview", "beta"} else GITHUB_RELEASE_URL,
             "assets": [],
             "manual_update_required": True,
             "error": str(exc),

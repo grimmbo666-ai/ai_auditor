@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Resolve-Path "$PSScriptRoot\.."
 $PortableExe = if ($PortableExePath) { $PortableExePath } else { Join-Path $ProjectRoot "dist\AI Auditor.exe" }
-$InstallerExe = if ($InstallerExePath) { $InstallerExePath } else { Join-Path $ProjectRoot "dist\installer\AI-Auditor-Setup-1.0.0.exe" }
+$InstallerExe = if ($InstallerExePath) { $InstallerExePath } else { Join-Path $ProjectRoot "dist\installer\AI-Auditor-Setup-1.0.1.exe" }
 $ChecksumsFile = if ($ChecksumsFilePath) { $ChecksumsFilePath } else { Join-Path $ProjectRoot "release\AI-Auditor-1.0.0-MVP\checksums.txt" }
 $BaseUrl = "http://127.0.0.1:8010"
 $HealthUrl = "$BaseUrl/api/health"
@@ -155,7 +155,7 @@ try {
     Assert-PathExists $InstallerExe "Installer executable"
     Assert-PathExists $ChecksumsFile "Checksums file"
     Assert-Sha256 $PortableExe "AI.Auditor.exe"
-    Assert-Sha256 $InstallerExe "AI-Auditor-Setup-1.0.0.exe"
+    Assert-Sha256 $InstallerExe "AI-Auditor-Setup-1.0.1.exe"
 
     Write-Step "Checking that AI Auditor is not already listening on port 8010"
     Assert-True (-not (Test-HealthAlreadyRunning)) "$HealthUrl already responds. Close the running AI Auditor instance before smoke testing so the script can clean up only what it starts."

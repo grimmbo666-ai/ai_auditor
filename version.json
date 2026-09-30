@@ -1,8 +1,8 @@
 {
   "name": "AI Auditor",
-  "version": "1.0.0-mvp",
-  "channel": "mvp",
-  "release_date": "2026-07-23",
+  "version": "1.0.1-preview.1",
+  "channel": "preview",
+  "release_date": "2026-09-30",
   "ui": "Variant B",
   "description": "Local Windows MVP for Russian-language requirements audit"
 }

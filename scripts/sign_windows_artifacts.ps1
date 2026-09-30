@@ -13,7 +13,7 @@ $ProjectRoot = Resolve-Path "$PSScriptRoot\.."
 
 if (-not $PortableExePath -and -not $InstallerExePath) {
     $PortableExePath = Join-Path $ProjectRoot "dist\AI Auditor.exe"
-    $InstallerExePath = Join-Path $ProjectRoot "dist\installer\AI-Auditor-Setup-1.0.0.exe"
+    $InstallerExePath = Join-Path $ProjectRoot "dist\installer\AI-Auditor-Setup-1.0.1.exe"
 }
 
 function Find-SignTool {

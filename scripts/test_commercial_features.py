@@ -86,20 +86,20 @@ def main_test() -> None:
     print("[ok] license import and status API")
 
     previous_fetch = main.fetch_latest_github_release
-    main.fetch_latest_github_release = lambda: (_ for _ in ()).throw(OSError("offline"))
+    main.fetch_latest_github_release = lambda **_kwargs: (_ for _ in ()).throw(OSError("offline"))
     try:
         response = client.get("/api/updates/check")
         assert response.status_code == 200 and response.json()["status"] == "unavailable"
-        assert response.json()["release_url"].endswith("/releases/latest")
+        assert response.json()["release_url"].endswith("/releases/tag/v1.0.1-preview.1")
     finally:
         main.fetch_latest_github_release = previous_fetch
     print("[ok] update check degrades safely offline")
 
     previous_fetch = main.fetch_latest_github_release
-    main.fetch_latest_github_release = lambda: {
+    main.fetch_latest_github_release = lambda **_kwargs: {
         "tag_name": "v1.0.0-mvp",
         "name": "AI Auditor MVP",
-        "html_url": "https://github.com/grimmbo666-ai/ai_auditor/releases/tag/v1.0.0-mvp",
+        "html_url": "https://github.com/grimmbo666-ai/ai_auditor_releases/releases/tag/v1.0.0-mvp",
         "assets": [
             {"name": "AI-Auditor-Setup-1.0.0.exe", "size": 100, "browser_download_url": "https://example.invalid/old.exe"},
             {"name": "AI-Auditor-Setup-1.2.3.exe", "size": 200, "browser_download_url": "https://example.invalid/new.exe"},
@@ -124,8 +124,10 @@ def main_test() -> None:
         {"tag_name": "v1.0.0-mvp", "draft": False, "prerelease": False},
     ]
     try:
-        selected = main.select_stable_release(main.fetch_latest_github_release())
+        selected = main.select_stable_release(main.fetch_latest_github_release(), allow_prerelease=False)
         assert selected["tag_name"] == "v1.0.0-mvp"
+        preview = main.select_stable_release(main.fetch_latest_github_release(), allow_prerelease=True)
+        assert preview["tag_name"] == "v9.0.0-beta"
     finally:
         main.fetch_latest_github_release = previous_fetch
     print("[ok] stable release selection skips prereleases")
