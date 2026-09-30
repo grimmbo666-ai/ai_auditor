@@ -174,7 +174,10 @@ try {
     $diagnostics = $diagnosticsResponse.Content | ConvertFrom-Json
     Assert-True ($diagnostics.status -eq "ok") "Unexpected /api/diagnostics status: $($diagnosticsResponse.Content)"
     Assert-True ($diagnostics.desktop_mode -eq $true) "Expected diagnostics.desktop_mode=true: $($diagnosticsResponse.Content)"
+    Assert-True ($null -ne $diagnostics.ocr.installed_languages) "Expected diagnostics.ocr.installed_languages: $($diagnosticsResponse.Content)"
+    Assert-True ($null -ne $diagnostics.ocr.missing_languages) "Expected diagnostics.ocr.missing_languages: $($diagnosticsResponse.Content)"
     Write-Host "[ok] /api/diagnostics desktop_mode=true" -ForegroundColor Green
+    Write-Host "[ok] OCR language diagnostics: installed=$($diagnostics.ocr.installed_languages -join ',') missing=$($diagnostics.ocr.missing_languages -join ',')" -ForegroundColor Green
 
     Write-Step "Checking packaged legal and licensing routes"
     foreach ($route in @("/legal/eula", "/legal/privacy", "/legal/third-party")) {

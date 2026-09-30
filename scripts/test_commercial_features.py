@@ -23,6 +23,28 @@ from auditor.licensing import canonical_payload  # noqa: E402
 def main_test() -> None:
     client = TestClient(main.app, base_url="http://127.0.0.1")
     assert client.get("/api/health").status_code == 200
+    previous_path, previous_which = main.os.environ.get("AI_AUDITOR_TESSERACT_PATH"), main.shutil.which
+    main.os.environ["AI_AUDITOR_TESSERACT_PATH"] = "C:/mock/tesseract.exe"
+    main.shutil.which = lambda _name: None
+    original_run = main.subprocess.run
+    original_is_file = Path.is_file
+    Path.is_file = lambda self: str(self) == "C:\\mock\\tesseract.exe" or original_is_file(self)
+    main.subprocess.run = lambda *_args, **_kwargs: type("Result", (), {"returncode": 0, "stdout": "List of available languages (2):\neng\nosd\n", "stderr": ""})()
+    try:
+        ocr = main.get_ocr_status()
+        assert ocr["available"] is True
+        assert ocr["installed_languages"] == ["eng", "osd"]
+        assert ocr["missing_languages"] == ["rus"]
+    finally:
+        main.subprocess.run = original_run
+        main.shutil.which = previous_which
+        Path.is_file = original_is_file
+        if previous_path is None:
+            main.os.environ.pop("AI_AUDITOR_TESSERACT_PATH", None)
+        else:
+            main.os.environ["AI_AUDITOR_TESSERACT_PATH"] = previous_path
+    print("[ok] OCR diagnostics report missing language packs")
+
     for route in ("/legal/eula", "/legal/privacy", "/legal/third-party"):
         response = client.get(route)
         assert response.status_code == 200 and "<!doctype html>" in response.text.lower()
@@ -68,9 +90,45 @@ def main_test() -> None:
     try:
         response = client.get("/api/updates/check")
         assert response.status_code == 200 and response.json()["status"] == "unavailable"
+        assert response.json()["release_url"].endswith("/releases/latest")
     finally:
         main.fetch_latest_github_release = previous_fetch
     print("[ok] update check degrades safely offline")
+
+    previous_fetch = main.fetch_latest_github_release
+    main.fetch_latest_github_release = lambda: {
+        "tag_name": "v1.0.0-mvp",
+        "name": "AI Auditor MVP",
+        "html_url": "https://github.com/grimmbo666-ai/ai_auditor/releases/tag/v1.0.0-mvp",
+        "assets": [
+            {"name": "AI-Auditor-Setup-1.0.0.exe", "size": 100, "browser_download_url": "https://example.invalid/old.exe"},
+            {"name": "AI-Auditor-Setup-1.2.3.exe", "size": 200, "browser_download_url": "https://example.invalid/new.exe"},
+            {"name": "AI-Auditor-Setup-1.2.3-rc.1.exe", "size": 300, "browser_download_url": "https://example.invalid/rc.exe"},
+            {"name": "checksums.txt", "size": 50, "browser_download_url": "https://example.invalid/checksums.txt"},
+        ],
+    }
+    try:
+        response = client.get("/api/updates/check")
+        assert response.status_code == 200
+        asset_names = {asset["name"] for asset in response.json()["assets"]}
+        assert "AI-Auditor-Setup-1.2.3.exe" in asset_names
+        assert "AI-Auditor-Setup-1.2.3-rc.1.exe" in asset_names
+        assert "AI-Auditor-Setup-1.0.0.exe" in asset_names
+    finally:
+        main.fetch_latest_github_release = previous_fetch
+    print("[ok] update check accepts versioned installer names")
+
+    previous_fetch = main.fetch_latest_github_release
+    main.fetch_latest_github_release = lambda: [
+        {"tag_name": "v9.0.0-beta", "draft": False, "prerelease": True},
+        {"tag_name": "v1.0.0-mvp", "draft": False, "prerelease": False},
+    ]
+    try:
+        selected = main.select_stable_release(main.fetch_latest_github_release())
+        assert selected["tag_name"] == "v1.0.0-mvp"
+    finally:
+        main.fetch_latest_github_release = previous_fetch
+    print("[ok] stable release selection skips prereleases")
     print("[ok] commercial feature API checks passed")
 
 

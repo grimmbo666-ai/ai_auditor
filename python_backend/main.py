@@ -14,6 +14,7 @@ import sys
 import zipfile
 import re
 import shutil
+import subprocess
 import urllib.error
 import urllib.request
 from html import escape
@@ -52,7 +53,7 @@ USER_DATA_DIR = get_user_data_dir()
 PROJECT_ROOT = BASE_DIR.parent if BASE_DIR.name == "python_backend" else BASE_DIR
 VERSION_PATH = PROJECT_ROOT / "version.json"
 GITHUB_RELEASE_API_URL = "https://api.github.com/repos/grimmbo666-ai/ai_auditor/releases?per_page=10"
-GITHUB_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor/releases/tag/v1.0.0-mvp"
+GITHUB_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor/releases/latest"
 LICENSE_PATH = USER_DATA_DIR / "license.json"
 LICENSE_PUBLIC_KEY_PATH = Path(os.environ.get("AI_AUDITOR_LICENSE_PUBLIC_KEY", str(PROJECT_ROOT / "licensing" / "issuer_public_key.pem")))
 
@@ -88,12 +89,25 @@ def get_ocr_status() -> Dict[str, object]:
         str(Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "Tesseract-OCR" / "tesseract.exe"),
         str(Path(os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")) / "Tesseract-OCR" / "tesseract.exe"),
     ])
-    path = next((item for item in candidates if item and Path(item).exists()), "")
+    path = next((item for item in candidates if item and Path(item).is_file()), "")
+    requested_language = os.environ.get("AI_AUDITOR_OCR_LANG", "rus+eng")
+    installed_languages: List[str] = []
+    if path:
+        try:
+            result = subprocess.run([path, "--list-langs"], capture_output=True, text=True, timeout=5, check=False)
+            if result.returncode == 0:
+                installed_languages = [line.strip() for line in result.stdout.splitlines()[1:] if line.strip()]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    requested_languages = [language.strip() for language in requested_language.split("+") if language.strip()]
+    missing_languages = [language for language in requested_languages if language not in installed_languages]
     return {
         "available": bool(path),
         "engine": "tesseract" if path else "none",
         "path": path,
-        "language": os.environ.get("AI_AUDITOR_OCR_LANG", "rus+eng"),
+        "language": requested_language,
+        "installed_languages": installed_languages,
+        "missing_languages": missing_languages,
         "max_pages": int(os.environ.get("AI_AUDITOR_OCR_MAX_PAGES", "20")),
     }
 
@@ -129,10 +143,14 @@ def fetch_latest_github_release() -> Dict:
     if not isinstance(releases, list):
         raise ValueError("GitHub releases response is not a list")
 
-    release = next((item for item in releases if not item.get("draft")), None)
+    release = select_stable_release(releases)
     if not release:
         raise ValueError("No published GitHub releases found")
     return release
+
+
+def select_stable_release(releases: List[Dict]) -> Dict | None:
+    return next((item for item in releases if not item.get("draft") and not item.get("prerelease")), None)
 
 
 def parse_json_form(value: str, default: Dict | None = None) -> Dict:
@@ -291,7 +309,9 @@ def updates_check():
             "download_url": asset.get("browser_download_url"),
         }
         for asset in release.get("assets", [])
-        if asset.get("name") in {"AI.Auditor.exe", "AI-Auditor-Setup-1.0.0.exe", "checksums.txt"}
+        if asset.get("name") == "AI.Auditor.exe"
+        or re.fullmatch(r"AI-Auditor-Setup-[0-9]+(?:\.[0-9]+){1,2}(?:-[A-Za-z0-9.-]+)?\.exe", asset.get("name", ""))
+        or asset.get("name") == "checksums.txt"
     ]
     return {
         "status": "ok",

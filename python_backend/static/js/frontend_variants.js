@@ -1305,17 +1305,20 @@ async function showAbout() {
         const version = await versionResponse.json();
         const license = await licenseResponse.json();
         const diagnostics = await diagnosticsResponse.json();
+        const ocr = diagnostics.ocr || {};
         lastDiagnosticsText = JSON.stringify({ app: version.name, version: version.version, desktop_mode: diagnostics.desktop_mode, ocr: diagnostics.ocr, user_data_dir: diagnostics.user_data_dir, log_dir: diagnostics.log_dir }, null, 2);
         summary.innerHTML = [
             ['Продукт', `${version.name || 'AI Auditor'} ${version.version || ''}`],
             ['Лицензия', license.licensed ? `Активна: ${license.customer} (${license.expires_at || 'без срока'})` : license.message || 'Не установлена'],
-            ['OCR', diagnostics.ocr?.available ? `Доступен, язык ${diagnostics.ocr.language || 'rus+eng'}` : 'Не установлен'],
+            ['OCR', !ocr.available ? 'Tesseract не найден' : (ocr.missing_languages || []).length ? `Не найдены языки: ${ocr.missing_languages.join(', ')}` : `Готов, языки ${ocr.language || 'rus+eng'}`],
             ['Конфиденциальность', 'Анализ документов локальный']
         ].map(([label, value]) => `<div class="diagnostics-item"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('');
         $('licenseMessage').textContent = license.configured ? (license.message || 'Лицензирование готово к импорту файла.') : license.message;
-        $('ocrGuideStatus').textContent = diagnostics.ocr?.available
-            ? `Tesseract найден (${diagnostics.ocr.language || 'rus+eng'}). PDF-сканы распознаются локально.`
-            : 'Tesseract не найден. Установите Tesseract OCR и Russian language data (rus), затем перезапустите приложение.';
+        $('ocrGuideStatus').textContent = !ocr.available
+            ? 'Tesseract не найден. Установите Tesseract OCR и Russian language data (rus), затем перезапустите приложение.'
+            : (ocr.missing_languages || []).length
+                ? `Tesseract найден, но отсутствуют языковые данные: ${ocr.missing_languages.join(', ')}. Установите их и перезапустите приложение.`
+                : `Tesseract готов (${ocr.language || 'rus+eng'}). PDF-сканы распознаются локально.`;
     } catch (error) {
         summary.innerHTML = `<div class="diagnostics-item diagnostics-item--error"><span>Ошибка</span><strong>${escapeHtml(error?.message || 'Не удалось загрузить сведения')}</strong></div>`;
     }
