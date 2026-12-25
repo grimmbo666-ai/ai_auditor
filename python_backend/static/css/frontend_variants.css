@@ -1083,3 +1083,34 @@ button.secondary,
         grid-template-columns: 1fr;
     }
 }
+
+.diff-panel {
+    margin: 24px 0;
+    padding: 24px;
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+}
+
+.diff-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.diff-list {
+    margin: 8px 0 20px;
+    padding-left: 20px;
+}
+
+.diff-list li {
+    margin-bottom: 6px;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+    .diff-grid {
+        grid-template-columns: 1fr;
+    }
+}

@@ -1459,9 +1459,81 @@ function bindTabs() {
     });
 }
 
+function renderDiffList(title, items, renderItem) {
+    const list = Array.isArray(items) ? items : [];
+    const shown = list.slice(0, 100);
+    const rest = list.length > shown.length ? `<p class="muted">…и ещё ${list.length - shown.length} (показаны первые 100)</p>` : '';
+    return `
+        <h3>${escapeHtml(title)}: ${list.length}</h3>
+        ${list.length
+            ? `<ul class="diff-list">${shown.map(renderItem).join('')}</ul>${rest}`
+            : '<p class="muted">Нет</p>'}
+    `;
+}
+
+function renderDiffResult(data) {
+    const stats = data.stats || {};
+    const changedItems = (data.changed || []).map(item =>
+        `<li><strong>Было:</strong> ${escapeHtml(item.before || item.text || '')}<br><strong>Стало:</strong> ${escapeHtml(item.after || item.text || '')}</li>`
+    ).join('');
+
+    setHtml('diffResults', `
+        <p class="muted">
+            ${escapeHtml(data.file1_name || 'Версия 1')} → ${escapeHtml(data.file2_name || 'Версия 2')} ·
+            Всего изменений: ${escapeHtml(stats.total_changes ?? 0)} ·
+            Добавлено: ${escapeHtml(stats.added_count ?? 0)} ·
+            Удалено: ${escapeHtml(stats.removed_count ?? 0)} ·
+            Изменено: ${escapeHtml(stats.changed_count ?? 0)}
+        </p>
+        ${renderDiffList('Добавленные абзацы', data.added, item => `<li>${escapeHtml(item.text || '')}</li>`)}
+        ${renderDiffList('Удалённые абзацы', data.removed, item => `<li>${escapeHtml(item.text || '')}</li>`)}
+        <h3>Изменённые абзацы: ${(data.changed || []).length}</h3>
+        ${changedItems ? `<ul class="diff-list">${changedItems}</ul>` : '<p class="muted">Нет</p>'}
+    `);
+}
+
+async function compareDocumentVersions(event) {
+    event.preventDefault();
+    const file1 = $('diffFile1')?.files?.[0];
+    const file2 = $('diffFile2')?.files?.[0];
+    const errorBox = $('diffErrorBox');
+    if (errorBox) errorBox.innerHTML = '';
+    if (!file1 || !file2) {
+        if (errorBox) errorBox.innerHTML = '<strong>Выберите оба файла:</strong> старую и новую версии документа.';
+        return;
+    }
+
+    const button = $('diffSubmitBtn');
+    if (button) {
+        button.disabled = true;
+        button.textContent = 'Сравниваю…';
+    }
+    try {
+        const formData = new FormData();
+        formData.append('file1', file1);
+        formData.append('file2', file2);
+        const response = await fetch('/api/compare', {method: 'POST', body: formData});
+        if (!response.ok) {
+            throw new Error(await response.text());
+        }
+        renderDiffResult(await response.json());
+    } catch (error) {
+        const [message, details] = getFriendlyError(error);
+        if (errorBox) {
+            errorBox.innerHTML = `<strong>${escapeHtml(message)}</strong>${details ? `<p>${escapeHtml(details)}</p>` : ''}`;
+        }
+    } finally {
+        if (button) {
+            button.disabled = false;
+            button.textContent = 'Сравнить версии';
+        }
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     loadHistory();
     $('uploadForm')?.addEventListener('submit', analyzeFile);
+    $('diffForm')?.addEventListener('submit', compareDocumentVersions);
     $('exportBtn')?.addEventListener('click', exportResults);
     $('exportReportBtn')?.addEventListener('click', exportHtmlReport);
     $('exportMarkdownReportBtn')?.addEventListener('click', exportMarkdownReport);

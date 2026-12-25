@@ -82,6 +82,32 @@
             </form>
         </section>
 
+        <section id="diffPanel" class="diff-panel">
+            <div class="section-title">
+                <div>
+                    <h2>Сравнение версий документа</h2>
+                    <p class="muted">Загрузите две версии ТЗ — покажем добавленные, удалённые и изменённые абзацы.</p>
+                </div>
+            </div>
+            <form id="diffForm">
+                <div class="diff-grid">
+                    <label class="file-box">
+                        <strong>Версия 1 (старая)</strong>
+                        <input id="diffFile1" type="file" accept=".txt,.pdf,.docx" required>
+                    </label>
+                    <label class="file-box">
+                        <strong>Версия 2 (новая)</strong>
+                        <input id="diffFile2" type="file" accept=".txt,.pdf,.docx" required>
+                    </label>
+                </div>
+                <div class="button-row">
+                    <button type="submit" id="diffSubmitBtn">Сравнить версии</button>
+                </div>
+                <div id="diffErrorBox" class="error-box" role="alert"></div>
+            </form>
+            <div id="diffResults" aria-live="polite"></div>
+        </section>
+
         <section id="loading" class="loading">
             <div class="spinner"></div>
             <strong id="statusText">Анализирую документ...</strong>

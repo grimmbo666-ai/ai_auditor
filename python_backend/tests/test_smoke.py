@@ -170,3 +170,51 @@ def test_parser_reads_docx_tables(tmp_path, docx_bytes):
     path.write_bytes(docx_bytes)
     result = DocumentParser().parse(str(path))
     assert any("1000 запросов" in p for p in result["paragraphs"])
+
+
+
+def test_diff_function_classifies_changes():
+    from auditor.diff_checker import compare_documents
+
+    changed = compare_documents(
+        "Общая строка\nСистема должна быстро работать",
+        "Общая строка\nСистема должна обрабатывать запросы за 2 секунды",
+    )
+    assert changed["stats"] == {
+        "total_changes": 1, "added_count": 0, "removed_count": 0, "changed_count": 1,
+    }
+    assert changed["changed"][0]["before"] == "Система должна быстро работать"
+    assert changed["changed"][0]["after"] == "Система должна обрабатывать запросы за 2 секунды"
+
+    added = compare_documents("A\nB\nD", "A\nB\nC\nD")
+    assert added["stats"]["added_count"] == 1
+    assert added["added"][0]["text"] == "C"
+
+    removed = compare_documents("A\nB\nC\nD", "A\nB\nD")
+    assert removed["stats"]["removed_count"] == 1
+    assert removed["removed"][0]["text"] == "C"
+
+
+def test_compare_endpoint(client, headers):
+    old = (
+        "Заголовок документа\nПервый абзац без изменений\n"
+        "Удаляемый абзац\nОбщий якорный абзац\nФинальный абзац\n"
+    ).encode("utf-8")
+    new = (
+        "Заголовок документа\nПервый абзац без изменений\n"
+        "Общий якорный абзац\nДобавляемый абзац\nФинальный абзац\n"
+    ).encode("utf-8")
+    response = client.post(
+        "/api/compare",
+        headers=headers,
+        files={
+            "file1": ("v1.txt", io.BytesIO(old), "text/plain"),
+            "file2": ("v2.txt", io.BytesIO(new), "text/plain"),
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["stats"]["added_count"] == 1
+    assert data["stats"]["removed_count"] == 1
+    assert data["added"][0]["text"] == "Добавляемый абзац"
+    assert data["removed"][0]["text"] == "Удаляемый абзац"
