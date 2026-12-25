@@ -1,4 +1,4 @@
-﻿from fastapi.staticfiles import StaticFiles
+from fastapi.staticfiles import StaticFiles
 from fastapi import FastAPI, UploadFile, File, HTTPException, Form, Body
 from fastapi.responses import FileResponse, StreamingResponse, Response, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -81,9 +81,35 @@ def get_app_version() -> Dict[str, str]:
     return default_version
 
 
-def version_key(value: str) -> tuple[int, ...]:
-    numbers = re.findall(r"\d+", value or "")
-    return tuple(int(part) for part in numbers[:3]) or (0,)
+_PRERELEASE_RANKS = {"dev": 0, "alpha": 1, "a": 1, "beta": 2, "b": 2, "preview": 3, "pre": 3, "rc": 4}
+_STABLE_RANK = 5
+
+
+def version_key(value: str) -> tuple:
+    """Sortable key that understands pre-release suffixes.
+
+    1.0.1-preview.2 < 1.0.1-preview.3 < 1.0.1-rc.1 < 1.0.1
+    """
+    match = re.match(r"\s*v?(\d+(?:\.\d+)*)(?:[-+.]?([A-Za-z]+)[.-]?(\d*))?", value or "")
+    if not match:
+        return ((0, 0, 0), _STABLE_RANK, 0)
+    numbers = [int(part) for part in match.group(1).split(".")][:3]
+    numbers += [0] * (3 - len(numbers))
+    label = (match.group(2) or "").lower()
+    if not label:
+        return (tuple(numbers), _STABLE_RANK, 0)
+    rank = _PRERELEASE_RANKS.get(label, 3)
+    return (tuple(numbers), rank, int(match.group(3) or 0))
+
+
+def remove_files(*paths) -> None:
+    """Best-effort removal of temporary files."""
+    for path in paths:
+        if path and os.path.exists(path):
+            try:
+                os.unlink(path)
+            except OSError as exc:
+                print(f"[CLEANUP] Failed to remove {path}: {exc}")
 
 
 def get_ocr_status() -> Dict[str, object]:
@@ -366,6 +392,7 @@ def diagnostics_check():
 @app.post("/api/analyze")
 async def analyze_document(file: UploadFile = File(...)):
     print(f"[ANALYZE] File: {file.filename}")
+    tmp_path = None
     try:
         tmp_path = await save_upload_to_temp(file)
         
@@ -385,8 +412,6 @@ async def analyze_document(file: UploadFile = File(...)):
         conn.commit()
         conn.close()
         
-        os.unlink(tmp_path)
-        
         return {
             "file_name": file.filename,
             "quality_score": analysis.get("quality_score", 0),
@@ -402,10 +427,13 @@ async def analyze_document(file: UploadFile = File(...)):
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        remove_files(tmp_path)
 
 @app.post("/api/check-gost")
 async def check_gost(file: UploadFile = File(...), gost_type: str = "19.201"):
     print(f"[GOST] Check: {file.filename}, type: {gost_type}")
+    tmp_path = None
     try:
         tmp_path = await save_upload_to_temp(file)
         
@@ -424,8 +452,6 @@ async def check_gost(file: UploadFile = File(...), gost_type: str = "19.201"):
         conn.commit()
         conn.close()
         
-        os.unlink(tmp_path)
-        
         return {
             "file_name": file.filename,
             "gost_type": gost_type,
@@ -440,18 +466,15 @@ async def check_gost(file: UploadFile = File(...), gost_type: str = "19.201"):
         raise document_parse_http_error(e)
     except Exception as e:
         print(f"[GOST] Error: {e}")
-        return {
-            "file_name": file.filename,
-            "gost_type": gost_type,
-            "compliance_score": 0,
-            "found_sections": 0,
-            "missing_sections": 0,
-            "issues": [{"description": f"Error: {str(e)}"}]
-        }
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        remove_files(tmp_path)
 
 @app.post("/api/compare")
 async def compare_documents_endpoint(file1: UploadFile = File(...), file2: UploadFile = File(...)):
     print(f"[COMPARE] {file1.filename} vs {file2.filename}")
+    tmp1_path = None
+    tmp2_path = None
     try:
         tmp1_path = await save_upload_to_temp(file1)
         tmp2_path = await save_upload_to_temp(file2)
@@ -461,9 +484,6 @@ async def compare_documents_endpoint(file1: UploadFile = File(...), file2: Uploa
         doc2 = parser.parse(tmp2_path)
         
         diff_result = compare_documents(doc1["text"], doc2["text"])
-        
-        os.unlink(tmp1_path)
-        os.unlink(tmp2_path)
         
         return {
             "file1_name": file1.filename,
@@ -479,14 +499,9 @@ async def compare_documents_endpoint(file1: UploadFile = File(...), file2: Uploa
         raise document_parse_http_error(e)
     except Exception as e:
         print(f"[COMPARE] Error: {e}")
-        return {
-            "file1_name": file1.filename,
-            "file2_name": file2.filename,
-            "stats": {},
-            "added": [],
-            "removed": [],
-            "changed": []
-        }
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        remove_files(tmp1_path, tmp2_path)
 
 @app.post("/api/improve")
 async def improve_document(file: UploadFile = File(...), issues_json: str = Form("")):
@@ -523,10 +538,9 @@ async def improve_document(file: UploadFile = File(...), issues_json: str = Form
         raise document_parse_http_error(e)
     except Exception as e:
         print(f"[IMPROVE] Error: {e}")
-        return {"error": str(e), "improvements": []}
+        raise HTTPException(status_code=500, detail=str(e))
     finally:
-        if tmp_path and os.path.exists(tmp_path):
-            os.unlink(tmp_path)
+        remove_files(tmp_path)
 
 @app.get("/api/history")
 async def get_history():
@@ -548,6 +562,7 @@ async def get_history():
 @app.post("/api/generate-fixed")
 async def generate_fixed_document(file: UploadFile = File(...), issues_json: str = Form("")):
     print(f"[FIXED] Generating fixed document for: {file.filename}")
+    tmp_path = None
     try:
         tmp_path = await save_upload_to_temp(file)
         
@@ -576,14 +591,15 @@ async def generate_fixed_document(file: UploadFile = File(...), issues_json: str
         
         print(f"[FIXED] Generated improvements: {len(improvements)}")
         
-        # Генерируем DOCX
-        output_path = f"fixed_{file.filename}.docx"
+        # Генерируем DOCX в каталоге экспорта с безопасным именем файла
+        export_dir = USER_DATA_DIR / "exports"
+        export_dir.mkdir(parents=True, exist_ok=True)
+        base_name = safe_filename(file.filename, "requirements")
+        output_path = export_dir / f"fixed_{base_name}.docx"
         generator = SmartFixedDocumentGenerator()
-        generator.generate(original_text, improvements, output_path)
+        generator.generate(original_text, improvements, str(output_path))
         
-        os.unlink(tmp_path)
-        
-        return FileResponse(output_path, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=output_path)
+        return FileResponse(output_path, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=output_path.name)
     except HTTPException:
         raise
     except DocumentParseError as e:
@@ -593,6 +609,8 @@ async def generate_fixed_document(file: UploadFile = File(...), issues_json: str
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        remove_files(tmp_path)
 
 
 @app.post("/api/deliverables/corrected-docx")
@@ -667,6 +685,7 @@ async def generate_deliverables_package(file: UploadFile = File(...), analysis_j
 @app.post('/api/export-pdf')
 async def export_pdf(file: UploadFile = File(...)):
     print(f"[EXPORT] Generating PDF for: {file.filename}")
+    tmp_path = None
     try:
         tmp_path = await save_upload_to_temp(file)
         
@@ -684,13 +703,14 @@ async def export_pdf(file: UploadFile = File(...)):
             "stats": analysis.get("stats", {})
         }
         
-        output_path = f"report_{file.filename}.pdf"
+        export_dir = USER_DATA_DIR / "exports"
+        export_dir.mkdir(parents=True, exist_ok=True)
+        base_name = safe_filename(file.filename, "requirements")
+        output_path = export_dir / f"report_{base_name}.pdf"
         generator = PDFReportGenerator()
-        generator.generate(report, output_path)
+        generator.generate(report, str(output_path))
         
-        os.unlink(tmp_path)
-        
-        return FileResponse(output_path, media_type="application/pdf", filename=output_path)
+        return FileResponse(output_path, media_type="application/pdf", filename=output_path.name)
     except HTTPException:
         raise
     except DocumentParseError as e:
@@ -698,6 +718,8 @@ async def export_pdf(file: UploadFile = File(...)):
     except Exception as e:
         print(f"[EXPORT] Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        remove_files(tmp_path)
 
 
 # Ollama endpoints
@@ -778,7 +800,7 @@ async def generate_tests(requirements: List[Dict]):
         print(f"[TESTS] Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.get("/api/tests/export")
+@app.post("/api/tests/export")
 async def export_tests(tests: List[Dict]):
     print("[TESTS] Exporting tests")
     try:
