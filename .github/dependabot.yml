@@ -1,9 +1,10 @@
 version: 2
 updates:
-  - package-ecosystem: "pip"
-    directory: "/python_backend"
-    schedule:
-      interval: "weekly"
+  # Python dependencies are intentionally NOT updated by Dependabot:
+  # CI installs from the hashed requirements.lock (--require-hashes),
+  # and Dependabot only edits requirements.txt without hashes, so its
+  # PRs would always be red. The lock is regenerated weekly by
+  # .github/workflows/update-lock.yml, which opens a PR when it changes.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

@@ -1,0 +1,48 @@
+name: Refresh dependency lock
+
+# Once a week, regenerate the hashed requirements.lock from
+# requirements.txt (latest compatible versions) and open a PR if it
+# changed. Dependabot's pip ecosystem is disabled on purpose: it
+# cannot maintain --require-hashes entries. CI gates the PR with a
+# clean --require-hashes install, pip-audit and the test suite.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Regenerate requirements.lock
+        run: |
+          python -m pip install uv==0.14.0
+          uv pip compile python_backend/requirements.txt --generate-hashes --python-version 3.12 --output-file python_backend/requirements.lock
+
+      - name: Open pull request if the lock changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- python_backend/requirements.lock; then
+            echo "requirements.lock is up to date; nothing to do."
+            exit 0
+          fi
+          branch="deps/refresh-lock-$(date +%Y%m%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add python_backend/requirements.lock
+          git commit -m "chore(deps): refresh hashed requirements.lock"
+          git push origin "$branch"
+          gh pr create --title "chore(deps): refresh hashed requirements.lock" --body "Weekly automated refresh of requirements.lock (hashes included). CI installs with --require-hashes and runs pip-audit + tests; merge only when backend-tests are green. Note: PRs created with GITHUB_TOKEN do not auto-trigger workflows - push an empty commit or close/reopen to run CI before merging."
