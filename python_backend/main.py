@@ -64,7 +64,7 @@ PROJECT_ROOT = BASE_DIR.parent if BASE_DIR.name == "python_backend" else BASE_DI
 VERSION_PATH = PROJECT_ROOT / "version.json"
 GITHUB_RELEASE_API_URL = "https://api.github.com/repos/grimmbo666-ai/ai_auditor_releases/releases?per_page=10"
 GITHUB_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor_releases/releases/latest"
-GITHUB_PREVIEW_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor_releases/releases/tag/v1.0.1-preview.2"
+GITHUB_PREVIEW_RELEASE_URL = "https://github.com/grimmbo666-ai/ai_auditor_releases/releases/tag/v1.0.1-preview.3"
 LICENSE_PATH = USER_DATA_DIR / "license.json"
 LICENSE_PUBLIC_KEY_PATH = Path(os.environ.get("AI_AUDITOR_LICENSE_PUBLIC_KEY", str(PROJECT_ROOT / "licensing" / "issuer_public_key.pem")))
 
@@ -72,7 +72,7 @@ LICENSE_PUBLIC_KEY_PATH = Path(os.environ.get("AI_AUDITOR_LICENSE_PUBLIC_KEY", s
 def get_app_version() -> Dict[str, str]:
     default_version = {
         "name": "AI Auditor",
-        "version": "1.0.1-preview.2",
+        "version": "1.0.1-preview.3",
         "channel": "preview",
         "release_date": "2026-09-30",
         "ui": "Variant B",
