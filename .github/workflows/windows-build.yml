@@ -32,6 +32,20 @@ jobs:
           if (-not (Test-Path "dist/AI Auditor.exe")) { throw "AI Auditor.exe was not produced" }
           Get-Item "dist/AI Auditor.exe" | Select-Object Name, Length
 
+      - name: Sign executable
+        shell: pwsh
+        env:
+          # Release tag builds MUST be signed: with REQUIRE_SIGNING=1 the
+          # signing script fails the job instead of uploading an unsigned
+          # exe. Manual workflow_dispatch runs warn and continue (dev
+          # builds). Private key material is never stored in GitHub
+          # secrets (project policy) - see docs/CODE_SIGNING.md for the
+          # supported setups (Azure Trusted Signing, or a self-hosted
+          # runner whose certificate store holds an HSM-backed cert).
+          AI_AUDITOR_REQUIRE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/') && '1' || '0' }}
+          AI_AUDITOR_SIGNING_THUMBPRINT: ${{ secrets.AI_AUDITOR_SIGNING_THUMBPRINT }}
+        run: ./scripts/sign_windows_artifacts.ps1 -PortableExePath "dist/AI Auditor.exe"
+
       - name: Upload portable executable
         uses: actions/upload-artifact@v7
         with:

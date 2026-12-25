@@ -74,10 +74,10 @@ cd C:\ai_auditor
 - portable executable: `dist\AI Auditor.exe`
 - installer: `dist\installer\AI-Auditor-Setup-1.0.1.exe`
 
-Если установлен Inno Setup 6, будет собран классический Windows installer: установка в `Program Files`, запись в Apps & Features, publisher/version metadata и стандартный uninstall.
+Если установлен Inno Setup 6, будет собран классический Windows installer: per-user установка в `%LOCALAPPDATA%\Programs` (без администратора), запись в Apps & Features, publisher/version metadata и стандартный uninstall.
 Если Inno Setup не установлен, скрипт автоматически соберёт резервный per-user установщик через встроенный Windows IExpress.
 
-Для подписанных релизов настройте настоящий code-signing сертификат и включите optional signing hook. См. `docs\CODE_SIGNING.md`.
+Релизные сборки требуют настоящую код-подпись: без настроенного сертификата сборка падает (fail-closed), а не выпускает неподписанный артефакт. См. `docs\CODE_SIGNING.md`.
 
 ## Безопасность
 
@@ -85,8 +85,8 @@ cd C:\ai_auditor
 - Строгая проверка `Origin` (только свои `127.0.0.1:8010`/`localhost:8010`), security-заголовки (CSP, nosniff, frame-ancestors 'none'), `Cache-Control: no-store` на API. Документация FastAPI (`/docs`, `/openapi.json`) выключена, если не задан `AI_AUDITOR_ENABLE_DOCS=1`.
 - Загружаемые документы проверяются по сигнатуре, лимит 25 МБ; парсинг PDF/DOCX выполняется в отдельном процессе с таймаутом и лимитами на страницы/текст/записи zip. `issues_json` в истории шифруется (AES-GCM; ключ обёрнут DPAPI на Windows). Автоочистка истории: `AI_AUDITOR_HISTORY_RETENTION_DAYS=N`.
 - Исходящая сеть: только проверка обновлений GitHub; отключается `AI_AUDITOR_DISABLE_UPDATE_CHECK=1`. Ollama — опционально и только на localhost.
-- Зависимости устанавливаются из `requirements.lock` с проверкой хешей: `pip install --require-hashes -r python_backend/requirements.lock`. CI проверяет lock через pip-audit; обновления — Dependabot.
-- Installer — per-user (без администратора). Релизные артефакты должны подписываться код-подписью: `scripts/sign_windows_artifacts.ps1` (см. `docs/CODE_SIGNING.md`).
+- Зависимости устанавливаются из `requirements.lock` с проверкой хешей: `pip install --require-hashes -r python_backend/requirements.lock`. CI проверяет lock через pip-audit; lock еженедельно перегенерирует workflow `update-lock.yml` (через Dependabot обновляются только GitHub Actions).
+- Installer — per-user (без администратора). Релизные артефакты подписываются код-подписью (`scripts/sign_windows_artifacts.ps1`, см. `docs/CODE_SIGNING.md`); релизная сборка без сертификата завершается с ошибкой.
 
 ## Runtime-данные
 

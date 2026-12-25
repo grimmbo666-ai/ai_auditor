@@ -11,6 +11,14 @@ if (-not (Test-Path $VenvPython)) {
     throw "Python venv not found: $VenvPython. Install backend dependencies first."
 }
 
+# Release builds are fail-closed: with AI_AUDITOR_REQUIRE_SIGNING=1 the
+# build refuses to start unless signing is enabled. The signing script
+# additionally refuses to skip when no certificate is configured.
+# See docs/CODE_SIGNING.md.
+if ($env:AI_AUDITOR_REQUIRE_SIGNING -eq "1" -and $env:AI_AUDITOR_SIGNING_ENABLED -ne "1") {
+    throw "AI_AUDITOR_REQUIRE_SIGNING=1 but AI_AUDITOR_SIGNING_ENABLED is not '1'. Configure a real code-signing certificate (docs/CODE_SIGNING.md) or unset AI_AUDITOR_REQUIRE_SIGNING for a local development build."
+}
+
 Write-Host "Building AI Auditor desktop executable..." -ForegroundColor Cyan
 & $VenvPython -m pip install --upgrade pyinstaller
 & $VenvPython -m PyInstaller --clean --noconfirm --distpath "$ProjectRoot\dist" --workpath "$ProjectRoot\build\pyinstaller" $SpecFile
@@ -71,5 +79,5 @@ if ($env:AI_AUDITOR_SIGNING_ENABLED -eq "1") {
         throw "Code signing failed with exit code $LASTEXITCODE. Check certificate configuration and signtool output."
     }
 } else {
-    Write-Host "Skipping code signing. Set AI_AUDITOR_SIGNING_ENABLED=1 and configure a real code-signing certificate to sign release artifacts." -ForegroundColor Yellow
+    Write-Host "Skipping code signing (development build). Release builds: set AI_AUDITOR_REQUIRE_SIGNING=1 together with AI_AUDITOR_SIGNING_ENABLED=1 and configure a real certificate. See docs/CODE_SIGNING.md." -ForegroundColor Yellow
 }

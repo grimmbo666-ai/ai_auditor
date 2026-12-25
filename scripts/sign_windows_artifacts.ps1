@@ -69,6 +69,18 @@ function Invoke-SignTool([string]$FilePath) {
     }
 }
 
+# Fail-closed for release builds: when AI_AUDITOR_REQUIRE_SIGNING=1 (CI
+# sets it for release tags), a missing certificate must fail the build
+# instead of silently producing an unsigned artifact.
+# See docs/CODE_SIGNING.md.
+if (-not $PfxPath -and -not $CertificateThumbprint) {
+    if ($env:AI_AUDITOR_REQUIRE_SIGNING -eq "1") {
+        throw "Code signing is required (AI_AUDITOR_REQUIRE_SIGNING=1) but no certificate is configured. Set AI_AUDITOR_SIGNING_PFX or AI_AUDITOR_SIGNING_THUMBPRINT. See docs/CODE_SIGNING.md. Refusing to ship an unsigned release artifact."
+    }
+    Write-Warning "SKIPPING CODE SIGNING: no certificate configured (AI_AUDITOR_SIGNING_PFX / AI_AUDITOR_SIGNING_THUMBPRINT). Acceptable only for local development builds; set AI_AUDITOR_REQUIRE_SIGNING=1 for release builds. See docs/CODE_SIGNING.md."
+    exit 0
+}
+
 $SignTool = Find-SignTool
 Write-Host "Using signtool: $SignTool" -ForegroundColor DarkGray
 
