@@ -33,7 +33,7 @@ jobs:
           Get-Item "dist/AI Auditor.exe" | Select-Object Name, Length
 
       - name: Upload portable executable
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: AI-Auditor-portable
           path: dist/AI Auditor.exe
