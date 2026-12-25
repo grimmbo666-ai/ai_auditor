@@ -15,7 +15,7 @@ $PyScript = Join-Path $ProjectRoot "scripts\verify_windows_security.py"
 $SignScript = Join-Path $ProjectRoot "scripts\sign_windows_artifacts.ps1"
 
 function Test-PythonImports([string]$File, [string[]]$PrefixArgs) {
-    & $File @PrefixArgs -c "import fastapi, cryptography, httpx" 2>$null | Out-Null
+    & $File @PrefixArgs -c "import fastapi, cryptography, httpx, reportlab, docx, pdfplumber, pypdfium2, openpyxl, multipart, requests, uvicorn" 2>$null | Out-Null
     return ($LASTEXITCODE -eq 0)
 }
 
@@ -41,7 +41,7 @@ foreach ($launcher in $Launchers) {
 }
 
 if (-not $PythonFile) {
-    Write-Host "No suitable Python found (need fastapi + cryptography + httpx)." -ForegroundColor Red
+    Write-Host "No suitable Python found (backend dependencies are not installed there)." -ForegroundColor Red
     Write-Host "Create the project venv and install dependencies:"
     Write-Host "  python -m venv python_backend\venv"
     Write-Host "  python_backend\venv\Scripts\python.exe -m pip install --require-hashes -r python_backend\requirements.lock"
