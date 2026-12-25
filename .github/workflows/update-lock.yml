@@ -28,7 +28,7 @@ jobs:
       - name: Regenerate requirements.lock
         run: |
           python -m pip install uv==0.14.0
-          uv pip compile python_backend/requirements.txt --generate-hashes --python-version 3.12 --output-file python_backend/requirements.lock
+          uv pip compile python_backend/requirements.txt --generate-hashes --python-version 3.12 --universal --output-file python_backend/requirements.lock
 
       - name: Open pull request if the lock changed
         env:

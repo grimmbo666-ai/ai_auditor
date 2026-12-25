@@ -1,8 +1,11 @@
 """Windows desktop entry point for the packaged AI Auditor application.
 
-The packaged app runs the existing FastAPI backend locally and opens the
-production Variant B interface in the user's default browser. Keeping this
-entry point separate avoids changing the development server workflow.
+The packaged app runs the existing FastAPI backend locally and shows the
+production Variant B interface in a native window (pywebview/WebView2,
+with the WinForms backend as fallback inside pywebview). If the native
+window cannot be created at all, it falls back to the default browser.
+Keeping this entry point separate avoids changing the development
+server workflow.
 """
 
 from __future__ import annotations
@@ -73,13 +76,46 @@ def is_port_open(host: str, port: int) -> bool:
         return sock.connect_ex((host, port)) == 0
 
 
-def open_browser_when_ready() -> None:
-    for _ in range(60):
+def wait_until_ready(timeout_seconds: float = 15.0) -> bool:
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
         if is_port_open(HOST, DEFAULT_PORT):
-            webbrowser.open(app_url_with_token())
-            return
+            return True
         time.sleep(0.25)
-    logging.error("AI Auditor backend did not become available on %s", APP_URL)
+    return False
+
+
+def _open_native_window(url: str) -> bool:
+    """Открыть UI в нативном окне pywebview. False = нужен фолбэк в браузер.
+
+    Импорт pywebview ленивый: отсутствие GUI-библиотек (или их сбой в
+    замороженном exe) не должно ломать запуск приложения.
+    """
+    try:
+        import webview
+    except Exception:
+        logging.warning("pywebview недоступен, использую браузер")
+        return False
+    try:
+        webview.create_window(
+            title="AI Auditor",
+            url=url,
+            width=1280,
+            height=800,
+            min_size=(900, 600),
+        )
+        webview.start()
+        return True
+    except Exception:
+        logging.exception("Не удалось открыть нативное окно, использую браузер")
+        return False
+
+
+def _open_ui(url: str) -> None:
+    """Нативное окно, если не запретили env; иначе браузер."""
+    if os.environ.get("AI_AUDITOR_OPEN_BROWSER") != "1" and _open_native_window(url):
+        return
+    webbrowser.open(url)
 
 
 def main() -> None:
@@ -91,10 +127,9 @@ def main() -> None:
 
     if is_port_open(HOST, DEFAULT_PORT):
         logging.info("AI Auditor is already running, opening existing instance")
-        webbrowser.open(app_url_with_token())
+        _open_ui(app_url_with_token())
         return
 
-    threading.Thread(target=open_browser_when_ready, daemon=True).start()
     config = uvicorn.Config(
         app,
         host=HOST,
@@ -103,7 +138,18 @@ def main() -> None:
         access_log=False,
         log_config=None,
     )
-    uvicorn.Server(config).run()
+    server = uvicorn.Server(config)
+    server_thread = threading.Thread(target=server.run, name="backend", daemon=True)
+    server_thread.start()
+
+    try:
+        if not wait_until_ready():
+            logging.error("AI Auditor backend did not become available on %s", APP_URL)
+            return
+        _open_ui(app_url_with_token())
+    finally:
+        server.should_exit = True
+        server_thread.join(timeout=10)
 
 
 if __name__ == "__main__":
