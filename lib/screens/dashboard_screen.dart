@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'analysis_screen.dart';
 import 'templates_screen.dart';
 import 'statistics_screen.dart';
@@ -11,7 +11,7 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AI Auditor T3'),
+        title: const Text('AI Auditor'),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
       ),
       body: SingleChildScrollView(
@@ -58,6 +58,20 @@ class DashboardScreen extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(builder: (context) => const TemplatesScreen()),
+                    );
+                  },
+                ),
+                // Карточка истории проверок
+                _buildCard(
+                  context,
+                  icon: Icons.history,
+                  title: 'История проверок',
+                  subtitle: 'Прошлые анализы и экспорт',
+                  color: Colors.teal,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const HistoryScreen()),
                     );
                   },
                 ),

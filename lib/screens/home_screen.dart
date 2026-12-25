@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 import 'dart:convert';
@@ -11,6 +11,7 @@ import 'improve_screen.dart';
 import 'pdf_export_screen.dart';
 import 'fixed_doc_screen.dart';
 import 'analysis_screen.dart';
+import '../services/api_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -62,7 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_filePath == null) return;
     setState(() => _isAnalyzing = true);
     try {
-      var request = http.MultipartRequest('POST', Uri.parse('http://localhost:8000/api/analyze'));
+      var request = http.MultipartRequest('POST', Uri.parse('${ApiConfig.baseUrl}/api/analyze'));
       request.files.add(await http.MultipartFile.fromPath('file', _filePath!));
       var response = await request.send();
       var responseData = await response.stream.toBytes();
@@ -103,7 +104,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AI Auditor T3'),
+        title: const Text('AI Auditor'),
         actions: [
           IconButton(icon: const Icon(Icons.bar_chart), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const StatisticsScreen()))),
           IconButton(icon: const Icon(Icons.compare_arrows), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const DiffScreen()))),
@@ -119,7 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               const Icon(Icons.description, size: 100, color: Colors.blue),
               const SizedBox(height: 20),
-              const Text('AI Auditor T3', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+              const Text('AI Auditor', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
               const Text('Анализ качества технических заданий', style: TextStyle(fontSize: 16, color: Colors.grey)),
               const SizedBox(height: 50),
@@ -150,8 +151,9 @@ class ReportScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    double score = (report['quality_score'] ?? 0).toDouble();
-    Color scoreColor = score >= 70 ? Colors.green : score >= 40 ? Colors.orange : Colors.red;
+    final rawScore = report['quality_score'];
+    double score = rawScore is num ? rawScore.toDouble() : 0.0;
+    Color scoreColor = score >= 8 ? Colors.green : score >= 5 ? Colors.orange : Colors.red;
     List issues = report['issues'] != null ? List.from(report['issues']) : [];
     
     return Scaffold(
@@ -167,9 +169,9 @@ class ReportScreen extends StatelessWidget {
             Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(children: [
               const Text('Оценка качества ТЗ', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
-              Text(score.toString() + '%', style: TextStyle(fontSize: 64, fontWeight: FontWeight.bold, color: scoreColor)),
+              Text(score.toStringAsFixed(1) + '/10', style: TextStyle(fontSize: 64, fontWeight: FontWeight.bold, color: scoreColor)),
               const SizedBox(height: 10),
-              Text(score >= 70 ? 'Хорошее качество' : score >= 40 ? 'Требует доработки' : 'Низкое качество', style: TextStyle(fontSize: 16, color: scoreColor, fontWeight: FontWeight.bold)),
+              Text(score >= 8 ? 'Хорошее качество' : score >= 5 ? 'Требует доработки' : 'Низкое качество', style: TextStyle(fontSize: 16, color: scoreColor, fontWeight: FontWeight.bold)),
             ]))),
             const SizedBox(height: 20),
             Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

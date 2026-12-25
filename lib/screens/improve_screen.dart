@@ -1,6 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import '../services/api_service.dart';
 
 class ImproveScreen extends StatefulWidget {
   final Map report;
@@ -27,14 +28,15 @@ class _ImproveScreenState extends State<ImproveScreen> {
     setState(() => isLoading = true);
     
     try {
-      var request = http.MultipartRequest('POST', Uri.parse('http://localhost:8000/api/improve'));
+      var request = http.MultipartRequest('POST', Uri.parse('${ApiConfig.baseUrl}/api/improve'));
       request.files.add(await http.MultipartFile.fromPath('file', widget.filePath));
       
       // Передаю issues как JSON строку в поле
       String issuesJson = jsonEncode(widget.report['issues'] ?? []);
       request.fields['issues_json'] = issuesJson;
       
-      print('[IMPROVE SCREEN] Sending issues: ' + issuesJson.substring(0, 200) + '...');
+      final preview = issuesJson.length > 200 ? issuesJson.substring(0, 200) + '...' : issuesJson;
+      print('[IMPROVE SCREEN] Sending issues: ' + preview);
       
       var response = await request.send();
       var responseData = await response.stream.bytesToString();

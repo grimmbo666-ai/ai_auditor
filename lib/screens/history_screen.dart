@@ -1,8 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import '../services/api_service.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -25,7 +26,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Future<void> _exportToExcel() async {
     try {
-      var response = await http.get(Uri.parse('http://localhost:8000/api/history/export/excel'));
+      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/history/export/excel'));
       if (response.statusCode == 200) {
         String? outputPath = await FilePicker.platform.saveFile(
           dialogTitle: 'Сохранить как',
@@ -61,7 +62,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Future<void> _loadHistory() async {
     setState(() => _isLoading = true);
     try {
-      var response = await http.get(Uri.parse('http://localhost:8000/api/history'));
+      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/history'));
       if (response.statusCode == 200) {
         setState(() {
           _reports = jsonDecode(response.body);
@@ -90,7 +91,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Future<void> _deleteReport(int id) async {
     try {
-      await http.delete(Uri.parse('http://localhost:8000/api/history/' + id.toString()));
+      await http.delete(Uri.parse('${ApiConfig.baseUrl}/api/history/' + id.toString()));
       _loadHistory();
     } catch (e) {
       print('Ошибка: ' + e.toString());
@@ -152,7 +153,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                             child: ListTile(
                               leading: CircleAvatar(
-                                backgroundColor: _getScoreColor(report['quality_score']),
+                                backgroundColor: _getScoreColor(report['quality_score'] is num ? report['quality_score'] : 0),
                                 child: Text(
                                   report['quality_score'].toString(),
                                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
@@ -184,7 +185,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  Color _getScoreColor(double score) {
+  Color _getScoreColor(num score) {
     if (score >= 8) return Colors.green;
     if (score >= 5) return Colors.orange;
     return Colors.red;

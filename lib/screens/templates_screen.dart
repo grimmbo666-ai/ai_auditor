@@ -1,8 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import 'dart:io';
 import 'dart:convert';
+import '../services/api_service.dart';
 
 class TemplatesScreen extends StatefulWidget {
   const TemplatesScreen({super.key});
@@ -24,7 +25,7 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
   Future<void> _loadTemplates() async {
     setState(() => _isLoading = true);
     try {
-      var response = await http.get(Uri.parse('http://localhost:8000/api/templates'));
+      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/templates'));
       if (response.statusCode == 200) {
         setState(() {
           _templates = jsonDecode(response.body);
@@ -40,7 +41,7 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
     try {
       var request = http.MultipartRequest(
         'POST', 
-        Uri.parse('http://localhost:8000/api/templates/${template['id']}/use')
+        Uri.parse('${ApiConfig.baseUrl}/api/templates/${template['id']}/use')
       );
       
       var response = await request.send();

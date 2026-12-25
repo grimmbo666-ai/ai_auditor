@@ -1,8 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:file_picker/file_picker.dart';
 import 'dart:convert';
 import 'dart:io';
+import '../services/api_service.dart';
 
 class AnalysisScreen extends StatefulWidget {
   const AnalysisScreen({super.key});
@@ -47,7 +48,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       
       var request = http.MultipartRequest(
         'POST',
-        Uri.parse('http://localhost:8000/api/analysis/full_from_file'),
+        Uri.parse('${ApiConfig.baseUrl}/api/analysis/full_from_file'),
       );
       
       request.files.add(
@@ -60,7 +61,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       
       var response = await request.send();
       var responseData = await response.stream.toBytes();
-      var responseString = String.fromCharCodes(responseData);
+      var responseString = utf8.decode(responseData, allowMalformed: true);
       
       if (response.statusCode == 200) {
         setState(() {
@@ -133,7 +134,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   }
 
   Widget _buildTraceabilityCard() {
-    final stats = _analysisData!['traceability']['statistics'] ?? {};
+    final stats = _analysisData?['traceability']?['statistics'] ?? {};
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
       child: Padding(
@@ -153,7 +154,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   }
 
   Widget _buildTestsCard() {
-    final coverage = _analysisData!['tests']['coverage'] ?? {};
+    final coverage = _analysisData?['tests']?['coverage'] ?? {};
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
       child: Padding(
@@ -173,7 +174,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   }
 
   Widget _buildRisksCard() {
-    final summary = _analysisData!['risks']['summary'] ?? {};
+    final summary = _analysisData?['risks']?['summary'] ?? {};
     final riskLevel = summary['risk_level'] ?? 'unknown';
     final color = _getRiskColor(riskLevel);
     

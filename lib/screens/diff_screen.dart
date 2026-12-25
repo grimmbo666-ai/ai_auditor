@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import '../services/api_service.dart';
 
 class DiffScreen extends StatefulWidget {
   const DiffScreen({super.key});
@@ -29,7 +30,7 @@ class _DiffScreenState extends State<DiffScreen> {
     if (_file1Path == null || _file2Path == null) return;
     setState(() { _isComparing = true; _diffResult = null; });
     try {
-      var request = http.MultipartRequest('POST', Uri.parse('http://localhost:8000/api/compare'));
+      var request = http.MultipartRequest('POST', Uri.parse('${ApiConfig.baseUrl}/api/compare'));
       request.files.add(await http.MultipartFile.fromPath('file1', _file1Path!));
       request.files.add(await http.MultipartFile.fromPath('file2', _file2Path!));
       var response = await request.send();
@@ -43,20 +44,20 @@ class _DiffScreenState extends State<DiffScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.pop(context)),title: const Text('Compare Versions')),
+      appBar: AppBar(leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.pop(context)),title: const Text('Сравнение версий')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(children: [
           Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
             Row(children: [
-              Expanded(child: Column(children: [const Text('Version 1 (Old)', style: TextStyle(fontWeight: FontWeight.bold)), const SizedBox(height: 8), ElevatedButton.icon(onPressed: _selectFile1, icon: const Icon(Icons.upload_file), label: Text(_file1Name ?? 'Select File'))])),
+              Expanded(child: Column(children: [const Text('Версия 1 (старая)', style: TextStyle(fontWeight: FontWeight.bold)), const SizedBox(height: 8), ElevatedButton.icon(onPressed: _selectFile1, icon: const Icon(Icons.upload_file), label: Text(_file1Name ?? 'Выбрать файл'))])),
               const SizedBox(width: 16),
               const Icon(Icons.compare_arrows, size: 32),
               const SizedBox(width: 16),
-              Expanded(child: Column(children: [const Text('Version 2 (New)', style: TextStyle(fontWeight: FontWeight.bold)), const SizedBox(height: 8), ElevatedButton.icon(onPressed: _selectFile2, icon: const Icon(Icons.upload_file), label: Text(_file2Name ?? 'Select File'))])),
+              Expanded(child: Column(children: [const Text('Версия 2 (новая)', style: TextStyle(fontWeight: FontWeight.bold)), const SizedBox(height: 8), ElevatedButton.icon(onPressed: _selectFile2, icon: const Icon(Icons.upload_file), label: Text(_file2Name ?? 'Выбрать файл'))])),
             ]),
             const SizedBox(height: 16),
-            if (_file1Name != null && _file2Name != null) ElevatedButton.icon(onPressed: _isComparing ? null : _compare, icon: _isComparing ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.compare), label: Text(_isComparing ? 'Comparing...' : 'Compare')),
+            if (_file1Name != null && _file2Name != null) ElevatedButton.icon(onPressed: _isComparing ? null : _compare, icon: _isComparing ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.compare), label: Text(_isComparing ? 'Сравниваю...' : 'Сравнить')),
           ]))),
           if (_diffResult != null) ...[_buildStatsCard(), const SizedBox(height: 16), _buildChangesList()],
         ]),
@@ -66,11 +67,11 @@ class _DiffScreenState extends State<DiffScreen> {
 
   Widget _buildStatsCard() {
     final stats = _diffResult!['stats'];
-    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [const Text('Changes Statistics', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const SizedBox(height: 16), Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [_stat('Total', stats['total_changes'], Colors.blue), _stat('Added', stats['added_count'], Colors.green), _stat('Removed', stats['removed_count'], Colors.red), _stat('Changed', stats['changed_count'], Colors.orange)])])));
+    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [const Text('Статистика изменений', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const SizedBox(height: 16), Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [_stat('Всего', stats['total_changes'], Colors.blue), _stat('Добавлено', stats['added_count'], Colors.green), _stat('Удалено', stats['removed_count'], Colors.red), _stat('Изменено', stats['changed_count'], Colors.orange)])])));
   }
 
   Widget _buildChangesList() {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Changes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const SizedBox(height: 8), ...(_diffResult!['added'] as List? ?? []).map((item) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Added:', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green)), Text(item['text'] ?? '')])))), ...(_diffResult!['removed'] as List? ?? []).map((item) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Removed:', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red)), Text(item['text'] ?? '')]))))]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Изменения', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const SizedBox(height: 8), ...(_diffResult!['added'] as List? ?? []).map((item) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Добавлено:', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green)), Text(item['text'] ?? '')])))), ...(_diffResult!['removed'] as List? ?? []).map((item) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Удалено:', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red)), Text(item['text'] ?? '')]))))]);
   }
 
   Widget _stat(String label, int value, Color color) => Column(children: [Text(value.toString(), style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: color)), Text(label)]);

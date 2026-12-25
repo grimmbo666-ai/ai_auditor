@@ -1,8 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import 'dart:io';
 import 'dart:convert';
+import '../services/api_service.dart';
 
 class FixedDocScreen extends StatefulWidget {
   final Map report;
@@ -27,7 +28,7 @@ class _FixedDocScreenState extends State<FixedDocScreen> {
     try {
       var request = http.MultipartRequest(
         'POST', 
-        Uri.parse('http://localhost:8000/api/generate-fixed')
+        Uri.parse('${ApiConfig.baseUrl}/api/generate-fixed')
       );
       
       request.files.add(

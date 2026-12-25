@@ -1,7 +1,8 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:fl_chart/fl_chart.dart';
+import '../services/api_service.dart';
 
 class StatisticsScreen extends StatefulWidget {
   const StatisticsScreen({super.key});
@@ -39,7 +40,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   Future<void> _loadStatistics() async {
     setState(() => _isLoading = true);
     try {
-      var response = await http.get(Uri.parse('http://localhost:8000/api/history'));
+      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/history'));
       if (response.statusCode == 200) {
         setState(() {
           _reports = jsonDecode(response.body);

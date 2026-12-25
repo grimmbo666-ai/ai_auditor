@@ -1,8 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import 'dart:io';
 import 'dart:convert';
+import '../services/api_service.dart';
 
 class PdfExportScreen extends StatefulWidget {
   final Map report;
@@ -27,7 +28,7 @@ class _PdfExportScreenState extends State<PdfExportScreen> {
     try {
       var request = http.MultipartRequest(
         'POST', 
-        Uri.parse('http://localhost:8000/api/export-pdf')
+        Uri.parse('${ApiConfig.baseUrl}/api/export-pdf')
       );
       
       request.files.add(

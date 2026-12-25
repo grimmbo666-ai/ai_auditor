@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import '../services/api_service.dart';
 
 class GostCheckScreen extends StatefulWidget {
   const GostCheckScreen({super.key});
@@ -47,7 +48,7 @@ class _GostCheckScreenState extends State<GostCheckScreen> {
     try {
       var request = http.MultipartRequest(
         'POST',
-        Uri.parse('http://localhost:8000/api/check-gost?gost_type=' + _selectedGost),
+        Uri.parse('${ApiConfig.baseUrl}/api/check-gost?gost_type=' + _selectedGost),
       );
       request.files.add(await http.MultipartFile.fromPath('file', _filePath!));
       
