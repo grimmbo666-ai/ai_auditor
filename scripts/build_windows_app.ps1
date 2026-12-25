@@ -70,6 +70,9 @@ if ($Inno) {
     Write-Host "The portable app executable is ready at: $ExePath" -ForegroundColor Green
     Write-Host "Building fallback per-user installer with Windows IExpress..." -ForegroundColor Cyan
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ProjectRoot\scripts\build_iexpress_installer.ps1"
+    if ($LASTEXITCODE -ne 0) {
+        throw "IExpress installer build failed with exit code $LASTEXITCODE. Install Inno Setup 6 (https://jrsoftware.org/isdl.php) for the supported installer path, or inspect build\ai_auditor_iexpress.sed."
+    }
 }
 
 if ($env:AI_AUDITOR_SIGNING_ENABLED -eq "1") {

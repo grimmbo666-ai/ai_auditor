@@ -91,6 +91,20 @@ if ($Build) {
     Write-Host "`n=== Extra: full PyInstaller build (scripts\build_windows_app.ps1) ===" -ForegroundColor Cyan
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ProjectRoot "scripts\build_windows_app.ps1")
     $buildExit = $LASTEXITCODE
+    $portableExe = Join-Path $ProjectRoot "dist\AI Auditor.exe"
+    $installerExe = Get-ChildItem -Path (Join-Path $ProjectRoot "dist\installer") -Filter "AI-Auditor-Setup-*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (Test-Path $portableExe) {
+        Write-Host "[PASS] portable executable built: dist\AI Auditor.exe" -ForegroundColor Green
+    } else {
+        Write-Host "[FAIL] portable executable missing: dist\AI Auditor.exe" -ForegroundColor Red
+        $buildExit = 1
+    }
+    if ($installerExe) {
+        Write-Host "[PASS] installer built: $($installerExe.FullName)" -ForegroundColor Green
+    } else {
+        Write-Host "[FAIL] installer missing in dist\installer - install Inno Setup 6 (https://jrsoftware.org/isdl.php) or fix the IExpress fallback" -ForegroundColor Red
+        $buildExit = 1
+    }
 } else {
     Write-Host "`nSkipped full build. Re-run with -Build to also test the PyInstaller build."
 }

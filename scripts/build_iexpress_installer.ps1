@@ -39,7 +39,7 @@ RebootMode=N
 InstallPrompt=
 DisplayLicense=
 FinishMessage=
-TargetName=$InstallerPath
+TargetName=..\dist\installer\AI-Auditor-Setup-1.0.1.exe
 FriendlyName=AI Auditor Setup
 AppLaunched=install_ai_auditor.cmd
 PostInstallCmd=<None>
@@ -52,7 +52,7 @@ FILE1="install_ai_auditor.cmd"
 FILE2="create_shortcuts.ps1"
 FILE3="uninstall_ai_auditor.cmd"
 [SourceFiles]
-SourceFiles0=$PayloadDir
+SourceFiles0=installer_payload
 [SourceFiles0]
 %FILE0%=
 %FILE1%=
@@ -63,7 +63,20 @@ SourceFiles0=$PayloadDir
 Set-Content -Path $SedPath -Value $SedContent -Encoding ASCII
 
 Write-Host "Building per-user setup executable with IExpress..." -ForegroundColor Cyan
-& $IExpress /N /Q $SedPath
+# Run from the build directory with relative paths in the SED file.
+# Absolute paths break here when the profile path contains spaces
+# (e.g. C:\Users\FPS x Portal\...): IExpress mis-parses them and
+# silently produces no installer at all.
+Push-Location (Split-Path $SedPath)
+try {
+    & $IExpress /N /Q (Split-Path $SedPath -Leaf)
+    $iexpressExit = $LASTEXITCODE
+} finally {
+    Pop-Location
+}
+if ($iexpressExit -ne 0) {
+    throw "IExpress failed with exit code $iexpressExit. SED file: $SedPath"
+}
 
 for ($attempt = 0; $attempt -lt 30; $attempt++) {
     if (Test-Path $InstallerPath) {
