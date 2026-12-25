@@ -67,15 +67,13 @@ Write-Host "Building per-user setup executable with IExpress..." -ForegroundColo
 # Absolute paths break here when the profile path contains spaces
 # (e.g. C:\Users\FPS x Portal\...): IExpress mis-parses them and
 # silently produces no installer at all.
-Push-Location (Split-Path $SedPath)
-try {
-    & $IExpress /N /Q (Split-Path $SedPath -Leaf)
-    $iexpressExit = $LASTEXITCODE
-} finally {
-    Pop-Location
-}
-if ($iexpressExit -ne 0) {
-    throw "IExpress failed with exit code $iexpressExit. SED file: $SedPath"
+# Start-Process -Wait: iexpress.exe is a GUI-subsystem app - invoking
+# it with & returns immediately and leaves $LASTEXITCODE unset, which
+# must not be mistaken for a failure (or a success).
+$buildDir = Split-Path $SedPath
+$proc = Start-Process -FilePath $IExpress -ArgumentList "/N", "/Q", (Split-Path $SedPath -Leaf) -WorkingDirectory $buildDir -Wait -PassThru
+if ($proc.ExitCode -ne 0) {
+    throw "IExpress failed with exit code $($proc.ExitCode). SED file: $SedPath"
 }
 
 for ($attempt = 0; $attempt -lt 30; $attempt++) {
@@ -86,6 +84,8 @@ for ($attempt = 0; $attempt -lt 30; $attempt++) {
 }
 
 if (-not (Test-Path $InstallerPath)) {
+    Write-Host "--- SED file used ---" -ForegroundColor Yellow
+    Get-Content -LiteralPath $SedPath | Write-Host
     throw "Installer was not created: $InstallerPath"
 }
 
