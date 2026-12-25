@@ -17,7 +17,7 @@ AI Auditor — локальное Windows-приложение для быстр
 
 - **Production**: веб-интерфейс Variant B (`python_backend/static/variant-b.html`) + backend `python_backend/main.py` на `127.0.0.1:8010`. Именно эту конфигурацию собирает Windows `.exe` (`packaging/ai_auditor_windows.spec`).
 - **Flutter** (`lib/`): экспериментальная обёртка с тем же backend. Адрес задаётся одним `ApiConfig.baseUrl` в `lib/services/api_service.dart` (по умолчанию `http://127.0.0.1:8010`, переопределение: `--dart-define=API_BASE_URL=...`). В Windows-релиз Flutter не входит.
-- **Анализатор — rule-based.** Локальная LLM (Ollama) доступна как опциональные endpoints `/api/ollama/*` при запущенном Ollama и в основной пайплайн по умолчанию не подключена.
+- **Анализатор — rule-based.** Локальная LLM (Ollama) доступна как опциональные endpoints `/api/ollama/*` при запущенном Ollama и в основной пайплайн по умолчанию не подключена. Доступность Ollama видна в `GET /api/diagnostics` (поле `ollama`).
 - **Версия**: единственный источник — `version.json`. После его изменения выполните `python scripts/sync_version.py` (синхронизирует `VERSION`, `pubspec.yaml`, installer и ссылки на релиз).
 - **Тесты**: `python -m pytest python_backend/tests -q` и `flutter test`. CI: GitHub Actions (backend-тесты, Flutter analyze/test, ручная сборка Windows exe по тегу).
 

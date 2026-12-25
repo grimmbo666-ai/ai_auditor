@@ -112,6 +112,32 @@ def remove_files(*paths) -> None:
                 print(f"[CLEANUP] Failed to remove {path}: {exc}")
 
 
+def get_ollama_status() -> Dict[str, object]:
+    """Статус опционального локального Ollama (основной анализ без него работает)."""
+    base_url = os.environ.get("AI_AUDITOR_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+    try:
+        request = urllib.request.Request(
+            f"{base_url}/api/tags",
+            headers={"User-Agent": "AI-Auditor-Diagnostics"},
+        )
+        with urllib.request.urlopen(request, timeout=1.5) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        models = [
+            model.get("name")
+            for model in payload.get("models", [])
+            if isinstance(model, dict) and model.get("name")
+        ]
+        return {"available": True, "url": base_url, "models": models}
+    except Exception as exc:
+        return {
+            "available": False,
+            "url": base_url,
+            "models": [],
+            "error": str(exc),
+            "hint": "Локальная LLM необязательна: основной анализ работает без Ollama.",
+        }
+
+
 def get_ocr_status() -> Dict[str, object]:
     configured = os.environ.get("AI_AUDITOR_TESSERACT_PATH")
     candidates = [configured] if configured else []
@@ -439,6 +465,7 @@ def diagnostics_check():
             "exists": exports_dir.exists(),
         },
         "ocr": get_ocr_status(),
+        "ollama": get_ollama_status(),
         "license": get_license_status(),
         "cors_allowed_origins": LOCAL_ORIGINS,
         "trusted_hosts": ["127.0.0.1", "localhost"],

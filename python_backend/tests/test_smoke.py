@@ -218,3 +218,10 @@ def test_compare_endpoint(client, headers):
     assert data["stats"]["removed_count"] == 1
     assert data["added"][0]["text"] == "Добавляемый абзац"
     assert data["removed"][0]["text"] == "Удаляемый абзац"
+
+
+def test_diagnostics_reports_ollama_status(client, headers):
+    response = client.get("/api/diagnostics", headers=headers)
+    assert response.status_code == 200
+    ollama = response.json()["ollama"]
+    assert "available" in ollama and "url" in ollama and "models" in ollama
