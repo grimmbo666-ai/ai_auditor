@@ -50,6 +50,7 @@ class _GostCheckScreenState extends State<GostCheckScreen> {
         'POST',
         Uri.parse('${ApiConfig.baseUrl}/api/check-gost?gost_type=' + _selectedGost),
       );
+      request.headers.addAll(ApiConfig.authHeaders);
       request.files.add(await http.MultipartFile.fromPath('file', _filePath!));
       
       var response = await request.send();

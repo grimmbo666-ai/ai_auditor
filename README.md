@@ -54,7 +54,11 @@ cd C:\ai_auditor\python_backend
 python -m uvicorn main:app --host 127.0.0.1 --port 8010
 ```
 
-Откройте: `http://127.0.0.1:8010/?variant=b`
+Откройте UI с токеном сессии (токен создаётся при первом запуске и лежит в `%LOCALAPPDATA%\AI Auditor\session_token.txt`):
+
+`http://127.0.0.1:8010/?variant=b#token=<token>`
+
+Desktop-сборка (`AI Auditor.exe`) открывает этот URL автоматически. Без токена API отвечает 401 — это намеренно.
 
 ## Сборка Windows-приложения
 
@@ -74,6 +78,15 @@ cd C:\ai_auditor
 Если Inno Setup не установлен, скрипт автоматически соберёт резервный per-user установщик через встроенный Windows IExpress.
 
 Для подписанных релизов настройте настоящий code-signing сертификат и включите optional signing hook. См. `docs\CODE_SIGNING.md`.
+
+## Безопасность
+
+- Локальный API требует токен сессии (`X-AI-Auditor-Session`); без него — 401. Токен хранится в `%LOCALAPPDATA%\AI Auditor\session_token.txt` (удаление файла = ротация). Для dev-автоматизации можно задать `AI_AUDITOR_SESSION_TOKEN`, для локальной отладки без UI — `AI_AUDITOR_DEV_NO_AUTH=1` (не для продакшна).
+- Строгая проверка `Origin` (только свои `127.0.0.1:8010`/`localhost:8010`), security-заголовки (CSP, nosniff, frame-ancestors 'none'), `Cache-Control: no-store` на API. Документация FastAPI (`/docs`, `/openapi.json`) выключена, если не задан `AI_AUDITOR_ENABLE_DOCS=1`.
+- Загружаемые документы проверяются по сигнатуре, лимит 25 МБ; парсинг PDF/DOCX выполняется в отдельном процессе с таймаутом и лимитами на страницы/текст/записи zip. `issues_json` в истории шифруется (AES-GCM; ключ обёрнут DPAPI на Windows). Автоочистка истории: `AI_AUDITOR_HISTORY_RETENTION_DAYS=N`.
+- Исходящая сеть: только проверка обновлений GitHub; отключается `AI_AUDITOR_DISABLE_UPDATE_CHECK=1`. Ollama — опционально и только на localhost.
+- Зависимости устанавливаются из `requirements.lock` с проверкой хешей: `pip install --require-hashes -r python_backend/requirements.lock`. CI проверяет lock через pip-audit; обновления — Dependabot.
+- Installer — per-user (без администратора). Релизные артефакты должны подписываться код-подписью: `scripts/sign_windows_artifacts.ps1` (см. `docs/CODE_SIGNING.md`).
 
 ## Runtime-данные
 

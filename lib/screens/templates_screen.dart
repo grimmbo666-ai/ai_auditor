@@ -25,7 +25,7 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
   Future<void> _loadTemplates() async {
     setState(() => _isLoading = true);
     try {
-      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/templates'));
+      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/templates'), headers: ApiConfig.authHeaders);
       if (response.statusCode == 200) {
         setState(() {
           _templates = jsonDecode(response.body);
@@ -43,6 +43,7 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
         'POST', 
         Uri.parse('${ApiConfig.baseUrl}/api/templates/${template['id']}/use')
       );
+      request.headers.addAll(ApiConfig.authHeaders);
       
       var response = await request.send();
       

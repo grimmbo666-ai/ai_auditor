@@ -35,6 +35,8 @@ hiddenimports = [
     "reportlab",
     "requests",
     "auditor.parser",
+    "auditor.parser_worker",
+    "auditor.data_protection",
     "auditor.analyzer",
     "auditor.gost_checker",
     "auditor.diff_checker",

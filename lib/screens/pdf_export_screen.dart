@@ -30,6 +30,7 @@ class _PdfExportScreenState extends State<PdfExportScreen> {
         'POST', 
         Uri.parse('${ApiConfig.baseUrl}/api/export-pdf')
       );
+      request.headers.addAll(ApiConfig.authHeaders);
       
       request.files.add(
         await http.MultipartFile.fromPath('file', widget.filePath)

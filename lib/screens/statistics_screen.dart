@@ -40,7 +40,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   Future<void> _loadStatistics() async {
     setState(() => _isLoading = true);
     try {
-      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/history'));
+      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/history'), headers: ApiConfig.authHeaders);
       if (response.statusCode == 200) {
         setState(() {
           _reports = jsonDecode(response.body);

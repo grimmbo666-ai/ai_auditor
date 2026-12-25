@@ -31,6 +31,7 @@ class _DiffScreenState extends State<DiffScreen> {
     setState(() { _isComparing = true; _diffResult = null; });
     try {
       var request = http.MultipartRequest('POST', Uri.parse('${ApiConfig.baseUrl}/api/compare'));
+      request.headers.addAll(ApiConfig.authHeaders);
       request.files.add(await http.MultipartFile.fromPath('file1', _file1Path!));
       request.files.add(await http.MultipartFile.fromPath('file2', _file2Path!));
       var response = await request.send();

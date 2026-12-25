@@ -29,6 +29,7 @@ class _ImproveScreenState extends State<ImproveScreen> {
     
     try {
       var request = http.MultipartRequest('POST', Uri.parse('${ApiConfig.baseUrl}/api/improve'));
+      request.headers.addAll(ApiConfig.authHeaders);
       request.files.add(await http.MultipartFile.fromPath('file', widget.filePath));
       
       // Передаю issues как JSON строку в поле

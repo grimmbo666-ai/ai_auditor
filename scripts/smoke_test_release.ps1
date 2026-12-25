@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$PortableExePath,
     [string]$InstallerExePath,
     [string]$ChecksumsFilePath
@@ -112,6 +112,9 @@ function Invoke-UploadExpectStatus($Path, $ExpectedStatus) {
     try {
         $fileContent = New-Object System.Net.Http.StreamContent($stream)
         $content.Add($fileContent, "file", [System.IO.Path]::GetFileName($Path))
+        if (-not [string]::IsNullOrWhiteSpace($SessionToken)) {
+            $client.DefaultRequestHeaders.Add("X-AI-Auditor-Session", $SessionToken)
+        }
         $response = $client.PostAsync($AnalyzeUrl, $content).GetAwaiter().GetResult()
         $status = [int]$response.StatusCode
         Assert-True ($status -eq $ExpectedStatus) "Upload $Path returned HTTP $status, expected $ExpectedStatus"
@@ -164,13 +167,33 @@ try {
     $StartedProcess = Start-Process -FilePath $PortableExe -PassThru
     $healthResponse = Wait-ForHealth
 
+    # Локальный API требует токен сессии; лаунчер пишет его в user-data файл.
+    $SessionToken = $env:AI_AUDITOR_SESSION_TOKEN
+    if ([string]::IsNullOrWhiteSpace($SessionToken)) {
+        $tokenPath = Join-Path $env:LOCALAPPDATA "AI Auditor\session_token.txt"
+        Assert-PathExists $tokenPath "Session token file"
+        $SessionToken = (Get-Content -LiteralPath $tokenPath -Raw).Trim()
+    }
+    Assert-True (-not [string]::IsNullOrWhiteSpace($SessionToken)) "Session token is empty"
+    $AuthHeaders = @{ "X-AI-Auditor-Session" = $SessionToken }
+    Write-Host "[ok] Session token loaded (not printed)" -ForegroundColor Green
+
     Write-Step "Checking /api/health"
     $health = $healthResponse.Content | ConvertFrom-Json
     Assert-True ($health.status -eq "ok") "Unexpected /api/health response: $($healthResponse.Content)"
     Write-Host "[ok] /api/health" -ForegroundColor Green
 
     Write-Step "Checking /api/diagnostics"
-    $diagnosticsResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri $DiagnosticsUrl -TimeoutSec 15
+    $unauthStatus = 0
+    try {
+        Invoke-WebRequest -UseBasicParsing -Method Get -Uri $DiagnosticsUrl -TimeoutSec 15 | Out-Null
+    } catch [System.Net.WebException] {
+        $unauthStatus = [int]$_.Exception.Response.StatusCode
+    }
+    Assert-True ($unauthStatus -eq 401) "Unauthenticated /api/diagnostics returned $unauthStatus, expected 401"
+    Write-Host "[ok] Unauthenticated API call rejected with HTTP 401" -ForegroundColor Green
+
+    $diagnosticsResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri $DiagnosticsUrl -Headers $AuthHeaders -TimeoutSec 15
     $diagnostics = $diagnosticsResponse.Content | ConvertFrom-Json
     Assert-True ($diagnostics.status -eq "ok") "Unexpected /api/diagnostics status: $($diagnosticsResponse.Content)"
     Assert-True ($diagnostics.desktop_mode -eq $true) "Expected diagnostics.desktop_mode=true: $($diagnosticsResponse.Content)"
@@ -187,7 +210,7 @@ try {
         Write-Host "[ok] $route" -ForegroundColor Green
     }
 
-    $licenseResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "$BaseUrl/api/license" -TimeoutSec 15
+    $licenseResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "$BaseUrl/api/license" -Headers $AuthHeaders -TimeoutSec 15
     $licenseState = $licenseResponse.Content | ConvertFrom-Json
     Assert-True ([int]$licenseResponse.StatusCode -eq 200) "/api/license returned HTTP $([int]$licenseResponse.StatusCode)"
     Assert-True ($licenseState.status -eq "not_configured") "Expected license status not_configured without an issuer public key: $($licenseResponse.Content)"

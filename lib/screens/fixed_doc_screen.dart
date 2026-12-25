@@ -30,6 +30,7 @@ class _FixedDocScreenState extends State<FixedDocScreen> {
         'POST', 
         Uri.parse('${ApiConfig.baseUrl}/api/generate-fixed')
       );
+      request.headers.addAll(ApiConfig.authHeaders);
       
       request.files.add(
         await http.MultipartFile.fromPath('file', widget.filePath)

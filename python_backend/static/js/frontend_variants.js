@@ -5,6 +5,40 @@ let sessionHistory = [];
 const historyStorageKey = 'aiAuditor.history.v1';
 const maxUploadSizeBytes = 25 * 1024 * 1024;
 
+// Токен сессии локального API: приходит во фрагменте URL от desktop-лаунчера
+// (#token=...), сохраняется только в sessionStorage и добавляется ко всем fetch.
+const sessionTokenStorageKey = 'aiAuditor.sessionToken';
+(function bootstrapSessionToken() {
+    try {
+        const match = (window.location.hash || '').match(/token=([^&]+)/);
+        if (match) {
+            sessionStorage.setItem(sessionTokenStorageKey, decodeURIComponent(match[1]));
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+    } catch (_error) {
+        // Без токена API вернёт 401 — это ожидаемое безопасное поведение.
+    }
+})();
+const _nativeFetch = window.fetch.bind(window);
+window.fetch = function (input, init) {
+    try {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (url.startsWith('/api/')) {
+            const token = sessionStorage.getItem(sessionTokenStorageKey) || '';
+            if (token) {
+                const nextInit = {...(init || {})};
+                const headers = new Headers(nextInit.headers || (typeof input !== 'string' && input.headers) || {});
+                headers.set('X-AI-Auditor-Session', token);
+                nextInit.headers = headers;
+                return _nativeFetch(input, nextInit);
+            }
+        }
+    } catch (_error) {
+        // Пробрасываем исходный запрос без заголовка; сервер сам ответит 401.
+    }
+    return _nativeFetch(input, init);
+};
+
 const severityLabels = {
     critical: 'Критический',
     high: 'Высокий',
@@ -871,6 +905,23 @@ function saveHistory() {
     }
 }
 
+async function clearServerHistory() {
+    if (!window.confirm('Удалить всю историю проверок на этом компьютере?')) return;
+    try {
+        const response = await fetch('/api/history', {method: 'DELETE'});
+        if (!response.ok) throw new Error(await response.text());
+        const data = await response.json();
+        sessionHistory = [];
+        saveHistory();
+        renderHistory();
+        renderComparison();
+        alert(`История очищена. Удалено записей: ${data.deleted ?? 0}.`);
+    } catch (error) {
+        const [message, details] = getFriendlyError(error);
+        showError(message, details);
+    }
+}
+
 function renderHistory() {
     if (!sessionHistory.length) {
         setHtml('historyList', '<p class="muted">История пока пуста. Выполните анализ — запись сохранится в локальной базе приложения.</p>');
@@ -1534,6 +1585,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadHistory();
     $('uploadForm')?.addEventListener('submit', analyzeFile);
     $('diffForm')?.addEventListener('submit', compareDocumentVersions);
+    $('clearHistoryBtn')?.addEventListener('click', clearServerHistory);
     $('exportBtn')?.addEventListener('click', exportResults);
     $('exportReportBtn')?.addEventListener('click', exportHtmlReport);
     $('exportMarkdownReportBtn')?.addEventListener('click', exportMarkdownReport);

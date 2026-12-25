@@ -50,6 +50,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         'POST',
         Uri.parse('${ApiConfig.baseUrl}/api/analysis/full_from_file'),
       );
+      request.headers.addAll(ApiConfig.authHeaders);
       
       request.files.add(
         http.MultipartFile.fromBytes(

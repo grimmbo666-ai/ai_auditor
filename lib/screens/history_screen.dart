@@ -26,7 +26,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Future<void> _exportToExcel() async {
     try {
-      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/history/export/excel'));
+      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/history/export/excel'), headers: ApiConfig.authHeaders);
       if (response.statusCode == 200) {
         String? outputPath = await FilePicker.platform.saveFile(
           dialogTitle: 'Сохранить как',
@@ -62,7 +62,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Future<void> _loadHistory() async {
     setState(() => _isLoading = true);
     try {
-      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/history'));
+      var response = await http.get(Uri.parse('${ApiConfig.baseUrl}/api/history'), headers: ApiConfig.authHeaders);
       if (response.statusCode == 200) {
         setState(() {
           _reports = jsonDecode(response.body);
@@ -91,7 +91,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Future<void> _deleteReport(int id) async {
     try {
-      await http.delete(Uri.parse('${ApiConfig.baseUrl}/api/history/' + id.toString()));
+      await http.delete(Uri.parse('${ApiConfig.baseUrl}/api/history/' + id.toString()), headers: ApiConfig.authHeaders);
       _loadHistory();
     } catch (e) {
       print('Ошибка: ' + e.toString());

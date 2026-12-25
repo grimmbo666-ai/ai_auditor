@@ -11,7 +11,7 @@ import 'services/api_service.dart';
 Future<void> startBackendIfNeeded() async {
   Future<bool> isBackendUp() async {
     try {
-      final response = await http.get(ApiConfig.uri('/api/health'));
+      final response = await http.get(ApiConfig.uri('/api/health'), headers: ApiConfig.authHeaders);
       return response.statusCode == 200;
     } catch (_) {
       return false;

@@ -64,6 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _isAnalyzing = true);
     try {
       var request = http.MultipartRequest('POST', Uri.parse('${ApiConfig.baseUrl}/api/analyze'));
+      request.headers.addAll(ApiConfig.authHeaders);
       request.files.add(await http.MultipartFile.fromPath('file', _filePath!));
       var response = await request.send();
       var responseData = await response.stream.toBytes();
