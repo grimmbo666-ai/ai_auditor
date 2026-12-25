@@ -399,7 +399,8 @@ function runDemoAudit() {
     hide('emptyState');
     currentSourceFile = null;
     currentResults = typeof structuredClone === 'function' ? structuredClone(demoData) : JSON.parse(JSON.stringify(demoData));
-    applyAnalysis(currentResults);
+    // Демо-результат не сохраняем в историю: это не настоящий анализ документа.
+    applyAnalysis(currentResults, {saveHistory: false});
 }
 
 function downloadRequirementsTemplate() {
@@ -454,10 +455,12 @@ function downloadRequirementsTemplate() {
     downloadBlob(content, 'ai-auditor-requirements-template.doc', 'application/msword');
 }
 
-function applyAnalysis(data) {
+function applyAnalysis(data, options = {}) {
     currentResults = normalizeAnalysis(data);
     renderResults(currentResults);
-    addHistoryItem(currentResults);
+    if (options.saveHistory !== false) {
+        addHistoryItem(currentResults);
+    }
     show('results');
 }
 
@@ -802,6 +805,7 @@ function addHistoryItem(data) {
     });
     sessionHistory = sessionHistory.slice(0, 10);
     saveHistory();
+    loadServerHistory();
 }
 
 function loadHistory() {
@@ -809,6 +813,53 @@ function loadHistory() {
         sessionHistory = JSON.parse(localStorage.getItem(historyStorageKey) || '[]');
     } catch (_error) {
         sessionHistory = [];
+    }
+}
+
+async function loadServerHistory() {
+    // Источник правды по истории — backend (SQLite): раньше web UI жил только
+    // в localStorage и расходился с Flutter-историей. Серверные записи дополняем
+    // локальными деталями сессии (готовность/риск), если они есть.
+    try {
+        const response = await fetch('/api/history');
+        if (!response.ok) return;
+        const rows = await response.json();
+        if (!Array.isArray(rows) || !rows.length) return;
+
+        const serverItems = rows
+            .filter(row => row.check_type === 'full' || row.check_type === 'analyze')
+            .map(row => ({
+                file: row.file_name || 'Документ',
+                score: row.quality_score ?? '—',
+                readiness: null,
+                risk: '—',
+                findings: row.total_issues ?? 0,
+                date: row.created_at ? new Date(row.created_at.replace(' ', 'T')).toLocaleString('ru-RU') : '—',
+                serverId: row.id
+            }));
+
+        const usedLocal = new Set();
+        const merged = serverItems.map(serverItem => {
+            const localIndex = sessionHistory.findIndex((item, index) =>
+                !usedLocal.has(index) && !item.serverId &&
+                item.file === serverItem.file &&
+                String(item.score) === String(serverItem.score) &&
+                Number(item.findings) === Number(serverItem.findings));
+            if (localIndex >= 0) {
+                usedLocal.add(localIndex);
+                return {...serverItem, ...sessionHistory[localIndex], serverId: serverItem.serverId};
+            }
+            return serverItem;
+        });
+        sessionHistory.forEach((item, index) => {
+            if (!usedLocal.has(index) && !item.serverId) merged.unshift(item);
+        });
+        sessionHistory = merged.slice(0, 20);
+        saveHistory();
+        renderHistory();
+        renderComparison();
+    } catch (_error) {
+        // Серверная история необязательна: локальная остаётся рабочей.
     }
 }
 
@@ -822,7 +873,7 @@ function saveHistory() {
 
 function renderHistory() {
     if (!sessionHistory.length) {
-        setHtml('historyList', '<p class="muted">История текущей сессии пока пуста.</p>');
+        setHtml('historyList', '<p class="muted">История пока пуста. Выполните анализ — запись сохранится в локальной базе приложения.</p>');
         return;
     }
 
@@ -842,7 +893,7 @@ function renderHistory() {
 
 function renderComparison() {
     if (sessionHistory.length < 2) {
-        setHtml('comparisonList', '<p class="muted">Сравнение появится после двух анализов в этой сессии или после повторного аудита исправленного ТЗ.</p>');
+        setHtml('comparisonList', '<p class="muted">Сравнение появится после двух анализов или после повторного аудита исправленного ТЗ.</p>');
         return;
     }
 
@@ -1443,6 +1494,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     bindTabs();
     renderHistory();
+    loadServerHistory();
     renderComparison();
     window.setTimeout(async () => {
         try {

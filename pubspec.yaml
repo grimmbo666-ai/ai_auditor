@@ -1,7 +1,7 @@
-﻿name: ai_auditor
+name: ai_auditor
 description: AI Auditor for Technical Specifications
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

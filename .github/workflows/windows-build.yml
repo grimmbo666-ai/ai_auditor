@@ -1,0 +1,40 @@
+name: Windows build check
+
+# Сборка exe дорогая, поэтому запускаем вручную или по тегу релиза.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: python_backend/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r python_backend/requirements.txt pyinstaller
+
+      - name: Build portable executable
+        shell: pwsh
+        run: |
+          python -m PyInstaller --clean --noconfirm --distpath dist --workpath build/pyinstaller packaging/ai_auditor_windows.spec
+          if (-not (Test-Path "dist/AI Auditor.exe")) { throw "AI Auditor.exe was not produced" }
+          Get-Item "dist/AI Auditor.exe" | Select-Object Name, Length
+
+      - name: Upload portable executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Auditor-portable
+          path: dist/AI Auditor.exe
+          if-no-files-found: error

@@ -4,14 +4,22 @@ AI Auditor — локальное Windows-приложение для быстр
 
 ## Что умеет
 
-- Загружать PDF, DOCX, TXT, Excel/CSV-совместимые файлы через веб-интерфейс.
+- Загружать PDF, DOCX, TXT до 25 МБ через веб-интерфейс.
 - Находить риски, слабые требования, неоднозначности и пробелы.
 - Классифицировать требования и объяснять, почему найденные проблемы важны.
 - Строить матрицу трассировки и набор тестов.
 - Экспортировать отчёты в HTML, Markdown, PDF через печать, DOC-compatible HTML, CSV/Excel-compatible матрицу и CSV тесты.
-- Сохранять историю проверок в браузере и сравнивать последние версии.
+- Сохранять историю проверок в локальной базе backend (SQLite) и сравнивать последние версии.
 - Пробовать локальный OCR для PDF-сканов, если установлен Tesseract OCR.
 - Проверять наличие обновлений через GitHub Release и открывать ручную установку новой версии.
+
+## Статус компонентов
+
+- **Production**: веб-интерфейс Variant B (`python_backend/static/variant-b.html`) + backend `python_backend/main.py` на `127.0.0.1:8010`. Именно эту конфигурацию собирает Windows `.exe` (`packaging/ai_auditor_windows.spec`).
+- **Flutter** (`lib/`): экспериментальная обёртка с тем же backend. Адрес задаётся одним `ApiConfig.baseUrl` в `lib/services/api_service.dart` (по умолчанию `http://127.0.0.1:8010`, переопределение: `--dart-define=API_BASE_URL=...`). В Windows-релиз Flutter не входит.
+- **Анализатор — rule-based.** Локальная LLM (Ollama) доступна как опциональные endpoints `/api/ollama/*` при запущенном Ollama и в основной пайплайн по умолчанию не подключена.
+- **Версия**: единственный источник — `version.json`. После его изменения выполните `python scripts/sync_version.py` (синхронизирует `VERSION`, `pubspec.yaml`, installer и ссылки на релиз).
+- **Тесты**: `python -m pytest python_backend/tests -q` и `flutter test`. CI: GitHub Actions (backend-тесты, Flutter analyze/test, ручная сборка Windows exe по тегу).
 
 ## OCR для PDF-сканов
 
@@ -60,7 +68,7 @@ cd C:\ai_auditor
 Результат:
 
 - portable executable: `dist\AI Auditor.exe`
-- installer: `dist\installer\AI-Auditor-Setup-1.0.0.exe`
+- installer: `dist\installer\AI-Auditor-Setup-1.0.1.exe`
 
 Если установлен Inno Setup 6, будет собран классический Windows installer: установка в `Program Files`, запись в Apps & Features, publisher/version metadata и стандартный uninstall.
 Если Inno Setup не установлен, скрипт автоматически соберёт резервный per-user установщик через встроенный Windows IExpress.
