@@ -10,7 +10,9 @@ import pdfplumber
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
+import zipfile
 
 
 class DocumentParseError(ValueError):
@@ -21,11 +23,128 @@ class DocumentParseError(ValueError):
         self.code = code
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, "") or default)
+    except (TypeError, ValueError):
+        return default
+
+
 class DocumentParser:
-    """Парсер для извлечения текста из документов"""
+    """Парсер для извлечения текста из документов.
+
+    Основной метод parse() делегирует разбор дочернему процессу
+    (auditor.parser_worker) с таймаутом: нативные парсеры PDF/DOCX
+    изолированы от основного процесса приложения. Прямой вызов
+    _parse_local() — только внутри воркера и в dev-режиме
+    (AI_AUDITOR_PARSE_INPROCESS=1).
+    """
     
     def parse(self, file_path: str) -> Dict:
-        """Парсит документ и возвращает текст"""
+        """Парсит документ в изолированном подпроцессе с таймаутом."""
+        if os.environ.get("AI_AUDITOR_IN_PARSE_WORKER") == "1" or os.environ.get("AI_AUDITOR_PARSE_INPROCESS") == "1":
+            return self._parse_local(file_path)
+
+        timeout_seconds = _env_int("AI_AUDITOR_PARSE_TIMEOUT_SECONDS", 60)
+        backend_dir = Path(__file__).resolve().parent.parent
+        env = os.environ.copy()
+        env["AI_AUDITOR_IN_PARSE_WORKER"] = "1"
+        if getattr(sys, "frozen", False):
+            command = [sys.executable, "--ai-auditor-parse-worker", str(file_path)]
+        else:
+            existing = env.get("PYTHONPATH", "")
+            env["PYTHONPATH"] = str(backend_dir) + (os.pathsep + existing if existing else "")
+            command = [sys.executable, "-m", "auditor.parser_worker", str(file_path)]
+
+        try:
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                timeout=timeout_seconds,
+                env=env,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise DocumentParseError(
+                "Превышено время разбора документа. Возможно, файл повреждён или слишком сложен для анализа.",
+                "parse_timeout",
+            ) from exc
+        except OSError as exc:
+            print(f"[PARSER] Worker start failed ({exc}); falling back to in-process parse")
+            return self._parse_local(file_path)
+
+        if completed.returncode == 4:
+            try:
+                import json as _json
+
+                payload = _json.loads(completed.stdout.decode("utf-8")).get("__parse_error__", {})
+                raise DocumentParseError(
+                    str(payload.get("message") or "Не удалось разобрать документ."),
+                    str(payload.get("code") or "document_parse_error"),
+                )
+            except DocumentParseError:
+                raise
+            except Exception:
+                pass
+
+        if completed.returncode != 0:
+            stderr_text = completed.stderr.decode("utf-8", errors="replace")
+            if "No module named" in stderr_text:
+                print("[PARSER] Parse worker module unavailable; falling back to in-process parse")
+                return self._parse_local(file_path)
+            print(f"[PARSER] Worker failed rc={completed.returncode}: {stderr_text[-2000:]}")
+            raise DocumentParseError(
+                "Не удалось разобрать документ. Возможно, файл повреждён или имеет неподдерживаемую внутреннюю структуру.",
+                "parse_worker_failed",
+            )
+
+        try:
+            import json as _json
+
+            return _json.loads(completed.stdout.decode("utf-8"))
+        except Exception as exc:
+            raise DocumentParseError(
+                "Не удалось получить результат разбора документа.",
+                "parse_worker_failed",
+            ) from exc
+
+    def _validate_docx_zip(self, file_path: Path) -> None:
+        """Защита от zip-bomb внутри DOCX до передачи в python-docx."""
+        max_entries = _env_int("AI_AUDITOR_DOCX_MAX_ENTRIES", 2000)
+        max_entry_bytes = _env_int("AI_AUDITOR_DOCX_MAX_ENTRY_BYTES", 50 * 1024 * 1024)
+        max_total_bytes = _env_int("AI_AUDITOR_DOCX_MAX_UNCOMPRESSED_BYTES", 200 * 1024 * 1024)
+        too_large = DocumentParseError(
+            "DOCX-документ слишком большой после распаковки (возможная zip-bomb). Анализ отменён ради безопасности.",
+            "document_too_large",
+        )
+        try:
+            archive = zipfile.ZipFile(file_path)
+        except (zipfile.BadZipFile, OSError) as exc:
+            raise DocumentParseError(
+                "Не удалось прочитать DOCX-документ. Возможно, файл повреждён или не является настоящим .docx.",
+                "invalid_docx",
+            ) from exc
+        with archive:
+            infos = archive.infolist()
+            if len(infos) > max_entries:
+                raise too_large
+            total = 0
+            for info in infos:
+                total += info.file_size
+                if info.file_size > max_entry_bytes or total > max_total_bytes:
+                    raise too_large
+
+    def _check_limits(self, full_text: str, paragraphs) -> None:
+        max_chars = _env_int("AI_AUDITOR_MAX_EXTRACTED_CHARS", 10_000_000)
+        max_paragraphs = _env_int("AI_AUDITOR_MAX_PARAGRAPHS", 100_000)
+        if len(full_text) > max_chars or len(paragraphs) > max_paragraphs:
+            raise DocumentParseError(
+                "Документ слишком большой для анализа: извлечённый текст превышает безопасные лимиты. Разделите документ на части.",
+                "document_too_large",
+            )
+
+    def _parse_local(self, file_path: str) -> Dict:
+        """Парсит документ и возвращает текст (внутренняя реализация)."""
         print(f"📂 Парсинг файла: {file_path}")
         
         file_path = Path(file_path)
@@ -47,6 +166,7 @@ class DocumentParser:
     def _parse_docx(self, file_path: Path) -> Dict:
         """Парсинг Word документа (абзацы + таблицы)"""
         print("  📄 Парсинг DOCX...")
+        self._validate_docx_zip(file_path)
         try:
             doc = docx.Document(file_path)
         except Exception as exc:
@@ -70,6 +190,7 @@ class DocumentParser:
         
         full_text = '\n\n'.join(paragraphs)
         self._ensure_text(full_text, "docx")
+        self._check_limits(full_text, paragraphs)
         
         print(f"  ✅ Извлечено {len(paragraphs)} абзацев")
         
@@ -88,6 +209,12 @@ class DocumentParser:
         
         with pdfplumber.open(file_path) as pdf:
             print(f"  📑 Страниц: {len(pdf.pages)}")
+            max_pages = _env_int("AI_AUDITOR_PDF_MAX_PAGES", 500)
+            if len(pdf.pages) > max_pages:
+                raise DocumentParseError(
+                    f"PDF содержит слишком много страниц (лимит {max_pages}). Разделите документ на части.",
+                    "pdf_too_many_pages",
+                )
             for page_num, page in enumerate(pdf.pages, 1):
                 text = page.extract_text()
                 if text:
@@ -102,6 +229,7 @@ class DocumentParser:
 
         full_text = '\n\n'.join(paragraphs)
         self._ensure_text(full_text, "pdf")
+        self._check_limits(full_text, paragraphs)
 
         print(f"  ✅ Извлечено {len(paragraphs)} абзацев")
 
@@ -202,6 +330,7 @@ class DocumentParser:
          
         paragraphs = [p.strip() for p in text.split('\n') if p.strip()]
         self._ensure_text(text, "txt")
+        self._check_limits(text, paragraphs)
         
         print(f"  ✅ Извлечено {len(paragraphs)} абзацев")
         

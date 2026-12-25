@@ -10,13 +10,14 @@ from fastapi.testclient import TestClient
 
 import main
 
-HOST_HEADERS = {"host": "127.0.0.1:8010"}
+HOST_HEADERS = {"host": "127.0.0.1:8010", "x-ai-auditor-session": main.SESSION_TOKEN}
 
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     db_path = tmp_path / "auditor_history.db"
     monkeypatch.setattr(main, "DB_PATH", db_path)
+    monkeypatch.setenv("AI_AUDITOR_DATA_KEY_PATH", str(tmp_path / "history.key"))
     main.init_db()
     return TestClient(main.app)
 

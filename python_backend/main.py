@@ -1,5 +1,5 @@
 from fastapi.staticfiles import StaticFiles
-from fastapi import BackgroundTasks, FastAPI, UploadFile, File, HTTPException, Form, Body
+from fastapi import BackgroundTasks, FastAPI, Request, UploadFile, File, HTTPException, Form, Body
 from fastapi.responses import FileResponse, StreamingResponse, Response, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -15,6 +15,9 @@ import zipfile
 import re
 import shutil
 import subprocess
+import secrets
+import hmac
+import traceback
 import ssl
 import urllib.error
 import urllib.request
@@ -30,6 +33,7 @@ from auditor.templates_manager import templates_manager
 from auditor.fixed_doc_generator import SmartFixedDocumentGenerator
 from auditor.deliverables_generator import deliverables_generator, safe_filename
 from auditor.licensing import verify_license
+from auditor.data_protection import decrypt_text, encrypt_text
 
 try:
     import certifi
@@ -163,7 +167,7 @@ def get_ocr_status() -> Dict[str, object]:
     return {
         "available": bool(path),
         "engine": "tesseract" if path else "none",
-        "path": path,
+        "path": Path(path).name if path else "",
         "language": requested_language,
         "installed_languages": installed_languages,
         "missing_languages": missing_languages,
@@ -215,10 +219,29 @@ def select_stable_release(releases: List[Dict], allow_prerelease: bool = False) 
     return next((item for item in releases if not item.get("draft") and not item.get("prerelease")), None)
 
 
-def parse_json_form(value: str, default: Dict | None = None) -> Dict:
+MAX_JSON_FORM_CHARS = 2_000_000
+
+
+def parse_json_form(value: str, default: Dict | None = None, max_chars: int = MAX_JSON_FORM_CHARS) -> Dict:
     if not value:
         return default or {}
-    return json.loads(value.lstrip("\ufeff"))
+    if len(value) > max_chars:
+        raise HTTPException(status_code=413, detail="Поле формы превышает допустимый размер.")
+    parsed = json.loads(value.lstrip("\ufeff"))
+    if not isinstance(parsed, dict):
+        raise HTTPException(status_code=422, detail="Ожидался JSON-объект в поле формы.")
+    return parsed
+
+
+def parse_json_list_form(value: str, max_chars: int = MAX_JSON_FORM_CHARS) -> List:
+    if not value:
+        return []
+    if len(value) > max_chars:
+        raise HTTPException(status_code=413, detail="Поле формы превышает допустимый размер.")
+    parsed = json.loads(value.lstrip("\ufeff"))
+    if not isinstance(parsed, list):
+        raise HTTPException(status_code=422, detail="Ожидался JSON-массив в поле формы.")
+    return parsed
 
 
 def document_parse_http_error(exc: DocumentParseError) -> HTTPException:
@@ -228,6 +251,16 @@ def document_parse_http_error(exc: DocumentParseError) -> HTTPException:
             "code": exc.code,
             "message": str(exc),
         },
+    )
+
+
+def server_error(exc: Exception, context: str = "API") -> HTTPException:
+    """Единый ответ 500: детали — только в локальный журнал, не пользователю."""
+    print(f"[ERROR] {context}: {exc}")
+    traceback.print_exc()
+    return HTTPException(
+        status_code=500,
+        detail="Внутренняя ошибка сервера. Подробности записаны в локальный журнал приложения.",
     )
 
 
@@ -281,7 +314,14 @@ async def save_upload_to_temp(file: UploadFile) -> str:
         raise
 
 
-app = FastAPI(title="AI Auditor API", version=get_app_version().get("version", "1.0.0"))
+_ENABLE_DOCS = os.environ.get("AI_AUDITOR_ENABLE_DOCS") == "1"
+app = FastAPI(
+    title="AI Auditor API",
+    version=get_app_version().get("version", "1.0.0"),
+    docs_url="/docs" if _ENABLE_DOCS else None,
+    redoc_url="/redoc" if _ENABLE_DOCS else None,
+    openapi_url="/openapi.json" if _ENABLE_DOCS else None,
+)
 
 # Монтируем статику
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
@@ -302,10 +342,80 @@ app.add_middleware(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=LOCAL_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-AI-Auditor-Session"],
 )
+
+# Токен сессии: генерируется на каждый запуск процесса. Desktop-лаунчер
+# передаёт его UI фрагментом URL (#token=...); Flutter — dart-define.
+# Dev-обход только явной переменной AI_AUDITOR_DEV_NO_AUTH=1 (не для прода).
+def _load_or_create_session_token() -> str:
+    """Токен сессии локального API.
+
+    Приоритет: env AI_AUDITOR_SESSION_TOKEN -> файл в пользовательской папке
+    приложения (0600; на Windows — ACL профиля пользователя). Файл позволяет
+    второму запуску desktop-приложения открыть UI того же процесса с верным
+    токеном. Удаление файла = ротация токена.
+    """
+    configured = os.environ.get("AI_AUDITOR_SESSION_TOKEN")
+    if configured:
+        return configured
+    token_path = USER_DATA_DIR / "session_token.txt"
+    if token_path.is_file():
+        existing = token_path.read_text(encoding="utf-8").strip()
+        if len(existing) >= 32:
+            return existing
+    token = secrets.token_urlsafe(32)
+    tmp_path = token_path.with_suffix(".tmp")
+    tmp_path.write_text(token, encoding="utf-8")
+    try:
+        tmp_path.chmod(0o600)
+    except OSError:
+        pass
+    tmp_path.replace(token_path)
+    return token
+
+
+SESSION_TOKEN = _load_or_create_session_token()
+SESSION_TOKEN_HEADER = "x-ai-auditor-session"
+AUTH_BYPASS_DEV = os.environ.get("AI_AUDITOR_DEV_NO_AUTH") == "1"
+if AUTH_BYPASS_DEV:
+    print("[SECURITY] WARNING: AI_AUDITOR_DEV_NO_AUTH=1 — аутентификация локального API отключена (dev-only).")
+MAX_REQUEST_BYTES = 32 * 1024 * 1024
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+}
+
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    path = request.url.path
+    origin = request.headers.get("origin")
+    if path.startswith("/api/") and origin is not None and origin not in LOCAL_ORIGINS:
+        response = JSONResponse({"detail": "Недопустимый Origin"}, status_code=403)
+    elif path.startswith("/api/") and (request.headers.get("content-length") or "").isdigit() and int(request.headers["content-length"]) > MAX_REQUEST_BYTES:
+        response = JSONResponse({"detail": "Запрос превышает допустимый размер."}, status_code=413)
+    elif path.startswith("/api/") and path != "/api/health" and not AUTH_BYPASS_DEV:
+        token = request.headers.get(SESSION_TOKEN_HEADER)
+        if token is None or not hmac.compare_digest(token, SESSION_TOKEN):
+            response = JSONResponse(
+                {"detail": "Требуется токен сессии. Откройте приложение через desktop-лаунчер."},
+                status_code=401,
+            )
+        else:
+            response = await call_next(request)
+    else:
+        response = await call_next(request)
+
+    for header_name, header_value in SECURITY_HEADERS.items():
+        response.headers[header_name] = header_value
+    if path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 DB_PATH = USER_DATA_DIR / "auditor_history.db"
 
@@ -325,6 +435,16 @@ def init_db():
     columns = {row[1] for row in cursor.execute("PRAGMA table_info(checks)").fetchall()}
     if "issues_json" not in columns:
         cursor.execute("ALTER TABLE checks ADD COLUMN issues_json TEXT")
+    # Опциональная автоочистка истории по сроку хранения (0 = выключено)
+    try:
+        retention_days = int(os.environ.get("AI_AUDITOR_HISTORY_RETENTION_DAYS", "0") or 0)
+    except ValueError:
+        retention_days = 0
+    if retention_days > 0:
+        cursor.execute(
+            "DELETE FROM checks WHERE created_at < datetime('now', '-' || ? || ' days')",
+            (str(retention_days),),
+        )
     conn.commit()
     conn.close()
 
@@ -343,6 +463,26 @@ def severity_counts(issues) -> Dict[str, int]:
     return counts
 
 
+def _encode_issues(issues) -> str:
+    raw = json.dumps(issues or [], ensure_ascii=False)
+    try:
+        return encrypt_text(raw, USER_DATA_DIR)
+    except Exception as exc:
+        print(f"[DATA-PROTECTION] Encryption unavailable, storing plaintext: {exc}")
+        return raw
+
+
+def _decode_issues(stored) -> List:
+    raw = decrypt_text(stored or "", USER_DATA_DIR)
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return []
+    return parsed if isinstance(parsed, list) else []
+
+
 def save_check(file_name, quality_score, issues, check_type) -> None:
     """Сохранить проверку в историю вместе с полным списком замечаний."""
     try:
@@ -350,7 +490,7 @@ def save_check(file_name, quality_score, issues, check_type) -> None:
         cursor = conn.cursor()
         cursor.execute(
             "INSERT INTO checks (file_name, quality_score, issues_count, check_type, issues_json) VALUES (?, ?, ?, ?, ?)",
-            (file_name, quality_score, len(issues or []), check_type, json.dumps(issues or [], ensure_ascii=False)),
+            (file_name, quality_score, len(issues or []), check_type, _encode_issues(issues)),
         )
         conn.commit()
         conn.close()
@@ -387,7 +527,7 @@ async def import_license(file: UploadFile = File(...)):
         document = json.loads(raw.decode("utf-8-sig"))
         payload = verify_license(document, LICENSE_PUBLIC_KEY_PATH)
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError, OSError) as exc:
-        raise HTTPException(status_code=422, detail=f"Лицензия не принята: {exc}") from exc
+        raise HTTPException(status_code=422, detail="Лицензия не принята. Проверьте файл лицензии или обратитесь к издателю.") from exc
     temp_path = LICENSE_PATH.with_suffix(".tmp")
     temp_path.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
     temp_path.replace(LICENSE_PATH)
@@ -397,6 +537,21 @@ async def import_license(file: UploadFile = File(...)):
 @app.get("/api/updates/check")
 def updates_check():
     current = get_app_version()
+    if os.environ.get("AI_AUDITOR_DISABLE_UPDATE_CHECK") == "1":
+        return {
+            "status": "unavailable",
+            "message": "Проверка обновлений отключена настройкой безопасности (AI_AUDITOR_DISABLE_UPDATE_CHECK=1).",
+            "current_version": current.get("version"),
+            "latest_version": "unknown",
+            "latest_name": "GitHub Release",
+            "latest_tag": "unknown",
+            "update_available": False,
+            "published_at": None,
+            "release_url": GITHUB_PREVIEW_RELEASE_URL if current.get("channel") in {"mvp", "preview", "beta"} else GITHUB_RELEASE_URL,
+            "assets": [],
+            "manual_update_required": True,
+            "error": "update_check_disabled",
+        }
     try:
         release = fetch_latest_github_release(allow_prerelease=current.get("channel") in {"mvp", "preview", "beta"})
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError) as exc:
@@ -453,15 +608,15 @@ def diagnostics_check():
         "status": "ok",
         "version": get_app_version(),
         "desktop_mode": os.environ.get("AI_AUDITOR_DESKTOP") == "1",
-        "resource_dir": str(BASE_DIR),
-        "user_data_dir": str(USER_DATA_DIR),
+        "resource_dir": BASE_DIR.name,
+        "user_data_dir": "%LOCALAPPDATA%\\AI Auditor" if os.environ.get("LOCALAPPDATA") else "~/.ai_auditor",
         "log_dir": str(log_dir),
         "database": {
-            "path": str(DB_PATH),
+            "path": "auditor_history.db",
             "exists": DB_PATH.exists(),
         },
         "exports_dir": {
-            "path": str(exports_dir),
+            "path": "exports",
             "exists": exports_dir.exists(),
         },
         "ocr": get_ocr_status(),
@@ -503,7 +658,7 @@ async def analyze_document(file: UploadFile = File(...)):
         print(f"[ANALYZE] Error: {e}")
         import traceback
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
     finally:
         remove_files(tmp_path)
 
@@ -540,7 +695,7 @@ async def check_gost(file: UploadFile = File(...), gost_type: str = "19.201"):
         raise document_parse_http_error(e)
     except Exception as e:
         print(f"[GOST] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
     finally:
         remove_files(tmp_path)
 
@@ -573,7 +728,7 @@ async def compare_documents_endpoint(file1: UploadFile = File(...), file2: Uploa
         raise document_parse_http_error(e)
     except Exception as e:
         print(f"[COMPARE] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
     finally:
         remove_files(tmp1_path, tmp2_path)
 
@@ -583,7 +738,7 @@ async def improve_document(file: UploadFile = File(...), issues_json: str = Form
     tmp_path = None
     try:
         tmp_path = await save_upload_to_temp(file)
-        issues = json.loads(issues_json) if issues_json else []
+        issues = parse_json_list_form(issues_json)
         print(f"[IMPROVE] Issues received: {len(issues)}")
         
         improvements = []
@@ -612,7 +767,7 @@ async def improve_document(file: UploadFile = File(...), issues_json: str = Form
         raise document_parse_http_error(e)
     except Exception as e:
         print(f"[IMPROVE] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
     finally:
         remove_files(tmp_path)
 
@@ -630,10 +785,7 @@ async def get_history():
 
         history = []
         for r in rows:
-            try:
-                issues = json.loads(r[6]) if r[6] else []
-            except (TypeError, json.JSONDecodeError):
-                issues = []
+            issues = _decode_issues(r[6])
             history.append({
                 "id": r[0], "file_name": r[1], "quality_score": r[2],
                 "total_issues": r[3], "check_type": r[4], "created_at": r[5],
@@ -643,6 +795,17 @@ async def get_history():
     except Exception as e:
         print(f"[HISTORY] Error: {e}")
         return []
+
+
+@app.delete("/api/history")
+async def clear_history():
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM checks")
+    deleted = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return {"status": "ok", "deleted": deleted}
 
 
 @app.get("/api/history/export/excel")
@@ -671,13 +834,16 @@ async def export_history_excel():
     sheet.append(headers)
     for cell in sheet[1]:
         cell.font = Font(bold=True)
+    def _safe_excel_cell(value):
+        # Защита от formula injection: строки, начинающиеся с = + - @, Excel выполнит как формулу
+        if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+            return "'" + value
+        return value
+
     for r in rows:
-        try:
-            issues = json.loads(r[6]) if r[6] else []
-        except (TypeError, json.JSONDecodeError):
-            issues = []
+        issues = _decode_issues(r[6])
         counts = severity_counts(issues)
-        sheet.append([r[0], r[1], r[2], r[3], counts["critical_count"], counts["warning_count"], counts["info_count"], r[4], r[5]])
+        sheet.append([r[0], _safe_excel_cell(r[1]), r[2], r[3], counts["critical_count"], counts["warning_count"], counts["info_count"], _safe_excel_cell(r[4]), r[5]])
     for column in sheet.columns:
         sheet.column_dimensions[get_column_letter(column[0].column)].width = max(12, min(50, max(len(str(c.value or "")) for c in column) + 2))
     sheet.freeze_panes = "A2"
@@ -703,7 +869,7 @@ async def generate_fixed_document(background_tasks: BackgroundTasks, file: Uploa
         doc_data = parser.parse(tmp_path)
         original_text = doc_data["text"]
         
-        issues = json.loads(issues_json) if issues_json else []
+        issues = parse_json_list_form(issues_json)
         print(f"[FIXED] Issues received: {len(issues)}")
         
         # Создаём улучшения - используем issues напрямую
@@ -742,7 +908,7 @@ async def generate_fixed_document(background_tasks: BackgroundTasks, file: Uploa
         print(f"[FIXED] Error: {e}")
         import traceback
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
     finally:
         remove_files(tmp_path)
 
@@ -780,7 +946,7 @@ async def generate_corrected_docx(background_tasks: BackgroundTasks, file: Uploa
         raise document_parse_http_error(e)
     except Exception as e:
         print(f"[DELIVERABLES] Corrected DOCX error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
     finally:
         if tmp_path and os.path.exists(tmp_path):
             os.unlink(tmp_path)
@@ -814,7 +980,7 @@ async def generate_deliverables_package(background_tasks: BackgroundTasks, file:
         raise document_parse_http_error(e)
     except Exception as e:
         print(f"[DELIVERABLES] ZIP package error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
     finally:
         if tmp_path and os.path.exists(tmp_path):
             os.unlink(tmp_path)
@@ -855,7 +1021,7 @@ async def export_pdf(background_tasks: BackgroundTasks, file: UploadFile = File(
         raise document_parse_http_error(e)
     except Exception as e:
         print(f"[EXPORT] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
     finally:
         remove_files(tmp_path)
 
@@ -871,7 +1037,7 @@ async def ollama_analyze(text: str = Form(...)):
         return results
     except Exception as e:
         print(f"[OLLAMA] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 @app.post("/api/ollama/smart-check")
 async def ollama_smart_check(text: str = Form(...)):
@@ -883,7 +1049,7 @@ async def ollama_smart_check(text: str = Form(...)):
         return {"smart_checks": results}
     except Exception as e:
         print(f"[OLLAMA] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 @app.post("/api/ollama/improvements")
 async def ollama_improvements(text: str = Form(...), section: str = Form("")):
@@ -895,7 +1061,7 @@ async def ollama_improvements(text: str = Form(...), section: str = Form("")):
         return {"suggestions": suggestions}
     except Exception as e:
         print(f"[OLLAMA] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 
 # ===== ФАЗА 1: Новые endpoints =====
@@ -910,7 +1076,7 @@ async def analyze_traceability(requirements: List[Dict]):
         return matrix
     except Exception as e:
         print(f"[TRACEABILITY] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 @app.get("/api/traceability/visualize")
 async def visualize_traceability():
@@ -924,7 +1090,7 @@ async def visualize_traceability():
         }
     except Exception as e:
         print(f"[TRACEABILITY] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 # Генерация тестов
 @app.post("/api/tests/generate")
@@ -936,7 +1102,7 @@ async def generate_tests(requirements: List[Dict]):
         return result
     except Exception as e:
         print(f"[TESTS] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 @app.post("/api/tests/export")
 async def export_tests(tests: List[Dict]):
@@ -950,7 +1116,7 @@ async def export_tests(tests: List[Dict]):
         }
     except Exception as e:
         print(f"[TESTS] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 # Анализ рисков
 @app.post("/api/risks/analyze")
@@ -962,7 +1128,7 @@ async def analyze_risks(requirements: List[Dict]):
         return result
     except Exception as e:
         print(f"[RISKS] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 @app.get("/api/risks/mitigation/{risk_id}")
 async def get_mitigation_strategies(risk_id: str):
@@ -978,7 +1144,7 @@ async def get_mitigation_strategies(risk_id: str):
         }
     except Exception as e:
         print(f"[RISKS] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 # Комплексный анализ (все три вместе)
 @app.post("/api/analysis/full")
@@ -1010,7 +1176,7 @@ async def full_analysis(requirements: list[dict]):
         raise document_parse_http_error(e)
     except Exception as e:
         print(f"[ANALYSIS] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 @app.delete("/api/history/{check_id}")
 async def delete_history(check_id: int):
@@ -1022,7 +1188,7 @@ async def delete_history(check_id: int):
         conn.close()
         return {"status": "ok"}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 
 # Templates endpoints
@@ -1034,7 +1200,7 @@ async def get_templates():
         return templates
     except Exception as e:
         print(f"[TEMPLATES] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 @app.post("/api/templates/{template_id}/use")
 async def use_template(template_id: str):
@@ -1048,7 +1214,7 @@ async def use_template(template_id: str):
         )
     except Exception as e:
         print(f"[TEMPLATES] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
 
 _HEADING_NUMBER_RE = re.compile(r"^\d+(?:\.\d+)*\.?\s+\S")
 _REQUIREMENT_WORDS_RE = re.compile(
@@ -1133,7 +1299,7 @@ async def full_analysis_from_file(file: UploadFile = File(...)):
         raise document_parse_http_error(e)
     except Exception as e:
         print(f"[ANALYSIS] Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise server_error(e, "API")
     finally:
         if tmp_path and os.path.exists(tmp_path):
             os.unlink(tmp_path)

@@ -1,6 +1,11 @@
 """Smoke-тесты основного пайплайна: анализ, история, экспорт, ГОСТ, PDF."""
 import io
 import json
+import sqlite3
+
+import pytest
+
+import main
 
 from docx import Document
 
@@ -225,3 +230,89 @@ def test_diagnostics_reports_ollama_status(client, headers):
     assert response.status_code == 200
     ollama = response.json()["ollama"]
     assert "available" in ollama and "url" in ollama and "models" in ollama
+
+
+# ---------------- Security hardening ----------------
+
+def test_api_requires_session_token(client, headers):
+    host_only = {"host": "127.0.0.1:8010"}
+    assert client.get("/api/history", headers=host_only).status_code == 401
+    wrong = {**host_only, "x-ai-auditor-session": "wrong-token-value"}
+    assert client.get("/api/history", headers=wrong).status_code == 401
+    # Health остаётся доступным для лаунчера (без данных)
+    assert client.get("/api/health", headers=host_only).status_code == 200
+    assert client.get("/api/history", headers=headers).status_code == 200
+
+
+def test_evil_origin_rejected(client, headers):
+    evil = {**headers, "Origin": "https://evil.example"}
+    assert client.get("/api/history", headers=evil).status_code == 403
+
+
+def test_security_headers_present(client, headers):
+    root = client.get("/", headers=headers)
+    assert root.status_code == 200
+    assert "default-src 'self'" in root.headers.get("content-security-policy", "")
+    assert root.headers.get("x-content-type-options") == "nosniff"
+    assert root.headers.get("x-frame-options") == "DENY"
+
+    api = client.get("/api/history", headers=headers)
+    assert api.headers.get("cache-control") == "no-store"
+
+
+def test_docs_disabled_by_default(client, headers):
+    assert client.get("/openapi.json", headers=headers).status_code == 404
+    assert client.get("/docs", headers=headers).status_code == 404
+
+
+def test_history_issues_encrypted_at_rest(client, headers):
+    text = "Система должна быстро обрабатывать запросы пользователей.\n".encode("utf-8")
+    client.post("/api/analyze", headers=headers,
+                files={"file": ("tz.txt", io.BytesIO(text), "text/plain")})
+    conn = sqlite3.connect(main.DB_PATH)
+    stored = conn.execute("SELECT issues_json FROM checks").fetchone()[0]
+    conn.close()
+    assert stored.startswith("enc:v1:"), "issues_json должен храниться зашифрованным"
+    # API отдаёт расшифрованное содержимое
+    history = client.get("/api/history", headers=headers).json()
+    assert history[0]["issues"]
+
+
+def test_excel_formula_injection_neutralized(client, headers):
+    text = "Система должна быстро обрабатывать запросы пользователей.\n".encode("utf-8")
+    client.post("/api/analyze", headers=headers,
+                files={"file": ("=cmd.txt", io.BytesIO(text), "text/plain")})
+    response = client.get("/api/history/export/excel", headers=headers)
+    assert response.status_code == 200
+    from openpyxl import load_workbook
+    sheet = load_workbook(io.BytesIO(response.content)).active
+    assert sheet.cell(row=2, column=2).value == "'=cmd.txt"
+
+
+def test_clear_history(client, headers):
+    text = "Система должна быстро обрабатывать запросы пользователей.\n".encode("utf-8")
+    client.post("/api/analyze", headers=headers,
+                files={"file": ("tz.txt", io.BytesIO(text), "text/plain")})
+    assert client.get("/api/history", headers=headers).json()
+    deleted = client.delete("/api/history", headers=headers)
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] >= 1
+    assert client.get("/api/history", headers=headers).json() == []
+
+
+def test_diagnostics_redacts_absolute_paths(client, headers):
+    data = client.get("/api/diagnostics", headers=headers).json()
+    assert data["resource_dir"] == "python_backend"
+    assert not data["user_data_dir"].startswith("/")
+    assert not data["user_data_dir"].startswith("C:")
+
+
+def test_parser_extracted_text_limit(tmp_path, monkeypatch):
+    from auditor.parser import DocumentParseError, DocumentParser
+
+    path = tmp_path / "big.txt"
+    path.write_text("Система должна обрабатывать запросы пользователей быстро. " * 20, encoding="utf-8")
+    monkeypatch.setenv("AI_AUDITOR_MAX_EXTRACTED_CHARS", "50")
+    with pytest.raises(DocumentParseError) as excinfo:
+        DocumentParser().parse(str(path))
+    assert excinfo.value.code == "document_too_large"

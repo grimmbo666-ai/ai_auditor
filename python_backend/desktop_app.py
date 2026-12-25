@@ -19,12 +19,25 @@ import webbrowser
 
 import uvicorn
 
+# Изолированный воркер парсинга: тот же exe, отдельный режим без сервера.
+if "--ai-auditor-parse-worker" in sys.argv:
+    from auditor.parser_worker import worker_main
+
+    raise SystemExit(worker_main(sys.argv[sys.argv.index("--ai-auditor-parse-worker") + 1]))
+
+import main as backend_module
 from main import app, get_user_data_dir
 
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8010
 APP_URL = f"http://{HOST}:{DEFAULT_PORT}/?variant=b"
+
+
+def app_url_with_token() -> str:
+    """URL UI с токеном сессии во фрагменте (не попадает в логи/Referer)."""
+    token = getattr(backend_module, "SESSION_TOKEN", "")
+    return f"{APP_URL}#token={token}" if token else APP_URL
 
 
 class LoggerWriter:
@@ -63,7 +76,7 @@ def is_port_open(host: str, port: int) -> bool:
 def open_browser_when_ready() -> None:
     for _ in range(60):
         if is_port_open(HOST, DEFAULT_PORT):
-            webbrowser.open(APP_URL)
+            webbrowser.open(app_url_with_token())
             return
         time.sleep(0.25)
     logging.error("AI Auditor backend did not become available on %s", APP_URL)
@@ -78,7 +91,7 @@ def main() -> None:
 
     if is_port_open(HOST, DEFAULT_PORT):
         logging.info("AI Auditor is already running, opening existing instance")
-        webbrowser.open(APP_URL)
+        webbrowser.open(app_url_with_token())
         return
 
     threading.Thread(target=open_browser_when_ready, daemon=True).start()
