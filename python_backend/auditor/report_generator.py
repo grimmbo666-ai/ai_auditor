@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 Генератор PDF-отчётов (улучшенная версия)
 """
@@ -12,19 +12,59 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from typing import Dict
 import os
+import sys
 from datetime import datetime
+from pathlib import Path
 
 class PDFReportGenerator:
     """Генерирует PDF-отчёт"""
     
     def __init__(self):
-        # Регистрируем шрифт с поддержкой кириллицы
-        font_path = "C:/Windows/Fonts/arial.ttf"
-        if os.path.exists(font_path):
-            pdfmetrics.registerFont(TTFont('Arial', font_path))
-            self.font_name = 'Arial'
-        else:
-            self.font_name = 'Helvetica'
+        # Регистрируем шрифт с кириллицей: bundled DejaVu -> Arial (Windows/macOS) -> DejaVu (Linux).
+        # Helvetica кириллицу не поддерживает, поэтому это крайний fallback с предупреждением.
+        self.font_name = 'Helvetica'
+        candidates = []
+        configured = os.environ.get("AI_AUDITOR_FONT_PATH")
+        if configured:
+            candidates.append(Path(configured))
+        module_dir = Path(__file__).resolve().parent
+        candidates.append(module_dir.parent / "fonts" / "DejaVuSans.ttf")
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            candidates.append(Path(meipass) / "fonts" / "DejaVuSans.ttf")
+        candidates.extend([
+            Path("C:/Windows/Fonts/arial.ttf"),
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+            Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+            Path("/Library/Fonts/Arial.ttf"),
+        ])
+        for font_path in candidates:
+            if not font_path.exists():
+                continue
+            try:
+                pdfmetrics.registerFont(TTFont('AuditFont', str(font_path)))
+                bold_candidates = [
+                    font_path.with_name(font_path.stem + "-Bold.ttf"),
+                    font_path.with_name("arialbd.ttf"),
+                    font_path.with_name("DejaVuSans-Bold.ttf"),
+                ]
+                for bold_path in bold_candidates:
+                    if bold_path.exists():
+                        try:
+                            pdfmetrics.registerFont(TTFont('AuditFont-Bold', str(bold_path)))
+                            pdfmetrics.registerFontFamily(
+                                'AuditFont', normal='AuditFont', bold='AuditFont-Bold',
+                                italic='AuditFont', boldItalic='AuditFont-Bold',
+                            )
+                        except Exception:
+                            pass
+                        break
+                self.font_name = 'AuditFont'
+                break
+            except Exception as exc:
+                print(f"[PDF] Font {font_path} failed to register: {exc}")
+        if self.font_name == 'Helvetica':
+            print("[PDF] WARNING: no Cyrillic TTF font found, falling back to Helvetica (Cyrillic will be broken)")
     
     def generate(self, report: Dict, output_path: str) -> str:
         """Генерирует PDF-отчёт"""

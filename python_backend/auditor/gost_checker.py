@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 Модуль проверки по ГОСТ
 ГОСТ 19.201-78 - Требования к ТЗ
@@ -177,6 +177,8 @@ def check_gost_compliance(text: str, gost_type: str = '19.201') -> dict:
     issues = []
     found_sections = []
     missing_sections = []
+    total_required_items = 0
+    found_required_items = 0
     
     # Проверяем наличие разделов
     for key, section_data in sections.items():
@@ -192,6 +194,8 @@ def check_gost_compliance(text: str, gost_type: str = '19.201') -> dict:
             found_sections.append(section_data['description'])
             
             # Проверяем наличие подразделов
+            if section_data['required']:
+                total_required_items += len(section_data['items'])
             for item in section_data['items']:
                 item_lower = item.lower()
                 item_keywords = item_lower.split()[:2]
@@ -202,7 +206,9 @@ def check_gost_compliance(text: str, gost_type: str = '19.201') -> dict:
                         item_found = True
                         break
                 
-                if not item_found and section_data['required']:
+                if item_found and section_data['required']:
+                    found_required_items += 1
+                elif not item_found and section_data['required']:
                     issues.append({
                         'type': 'gost_missing_item',
                         'severity': 'warning',
@@ -229,6 +235,12 @@ def check_gost_compliance(text: str, gost_type: str = '19.201') -> dict:
     gost_issues = _check_gost_specific_requirements(text_lower, gost_type)
     issues.extend(gost_issues)
     
+    missing_items = total_required_items - found_required_items
+    section_ratio = len(found_sections) / len(sections) if sections else 0
+    item_ratio = found_required_items / total_required_items if total_required_items else 0
+    # 100% — только если найдены и все разделы, и все обязательные пункты разделов
+    compliance_score = round((0.6 * section_ratio + 0.4 * item_ratio) * 100, 1)
+
     return {
         'gost_type': gost_type,
         'total_sections': len(sections),
@@ -236,8 +248,11 @@ def check_gost_compliance(text: str, gost_type: str = '19.201') -> dict:
         'missing_sections': len(missing_sections),
         'found_section_names': found_sections,
         'missing_section_names': missing_sections,
+        'total_items': total_required_items,
+        'found_items': found_required_items,
+        'missing_items': missing_items,
         'issues': issues,
-        'compliance_score': round((len(found_sections) / len(sections)) * 100, 1)
+        'compliance_score': compliance_score
     }
 
 def _check_gost_specific_requirements(text_lower: str, gost_type: str) -> list:

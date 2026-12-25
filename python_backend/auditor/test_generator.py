@@ -1,8 +1,9 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 Генерация тестов из требований
 """
 
+import re
 from typing import Dict, List, Any
 
 class TestGenerator:
@@ -16,62 +17,94 @@ class TestGenerator:
         coverage = {
             "total_requirements": len(requirements),
             "testable_requirements": 0,
+            "measurable_requirements": 0,
+            "partially_testable_requirements": 0,
             "generated_tests": 0,
             "untestable": []
         }
-        
+
         for req in requirements:
-            test_case = self._generate_test_for_requirement(req)
+            level = self._classify_testability(req.get("text", ""))
+            test_case = self._generate_test_for_requirement(req, level)
             if test_case:
                 tests.append(test_case)
                 coverage["testable_requirements"] += 1
+                if level == "measurable":
+                    coverage["measurable_requirements"] += 1
+                else:
+                    coverage["partially_testable_requirements"] += 1
                 coverage["generated_tests"] += 1
             else:
                 coverage["untestable"].append({
                     "id": req.get("id", "Unknown"),
-                    "reason": "Требование недостаточно конкретное"
+                    "reason": "Требование недостаточно конкретное: нет проверяемого действия или критерия"
                 })
-        
-        coverage["testability_percent"] = round(
-            (coverage["testable_requirements"] / coverage["total_requirements"] * 100) 
-            if coverage["total_requirements"] > 0 else 0, 2
-        )
+
+        total = coverage["total_requirements"]
+        weighted = coverage["measurable_requirements"] + 0.5 * coverage["partially_testable_requirements"]
+        coverage["testability_percent"] = round((weighted / total * 100) if total > 0 else 0, 2)
         
         return {
             "tests": tests,
             "coverage": coverage
         }
     
-    def _generate_test_for_requirement(self, requirement: Dict) -> Dict:
+    def _classify_testability(self, text: str):
+        """Классифицировать тестируемость требования.
+
+        measurable — есть измеримый критерий (числа/пороги/сроки): полный тест.
+        draft — есть проверяемое действие, но нет измеримого критерия:
+                черновой тест с пометкой о необходимости уточнения приёмки.
+        None — фрагмент/заголовок без проверяемого содержания.
+        """
+        lowered = text.lower()
+        measurable = bool(re.search(
+            r"\d|не менее|не более|в течение(\s+\d+)?|секунд|минут|процент|%",
+            lowered,
+        ))
+        verifiable = bool(re.search(
+            r"должен|должна|должно|должны|обязан|обеспечивает|обеспечивать|"
+            r"осуществляет|осуществлять|предназначен|обрабатыва|хранит|предоставля|выполняет",
+            lowered,
+        )) and len(text.strip()) >= 30
+        if measurable and verifiable:
+            return "measurable"
+        if measurable:
+            return "measurable"
+        if verifiable:
+            return "draft"
+        return None
+
+    def _generate_test_for_requirement(self, requirement: Dict, level: str = None) -> Dict:
         """Сгенерировать тест для требования"""
         text = requirement.get("text", "")
         req_type = requirement.get("type", "functional")
-        
-        # Проверяем тестируемость
-        if not self._is_testable(text):
+
+        if level is None:
+            level = self._classify_testability(text)
+        if level is None:
             return None
-        
+
+        is_draft = level == "draft"
         test = {
             "id": f"TEST_{requirement.get('id', 'Unknown')}",
             "requirement_id": requirement.get("id", "Unknown"),
             "title": f"Проверка: {requirement.get('title', 'Требование')}",
             "description": text,
             "type": req_type,
+            "coverage_level": level,
+            "needs_clarification": is_draft,
             "preconditions": self._extract_preconditions(text),
-            "steps": self._generate_steps(text, req_type),
-            "expected_result": self._generate_expected_result(text, req_type),
+            "steps": self._generate_steps(text, req_type, is_draft),
+            "expected_result": self._generate_expected_result(text, req_type, is_draft),
             "priority": self._determine_priority(text, req_type)
         }
-        
+
         return test
-    
+
     def _is_testable(self, text: str) -> bool:
-        """Проверить можно ли протестировать требование"""
-        # Проверяем на наличие измеримых критериев
-        measurable_words = ["должен", "не менее", "не более", "в течение", 
-                           "секунд", "минут", "процентов", "%"]
-        
-        return any(word in text.lower() for word in measurable_words)
+        """Совместимость: есть ли хоть черновой проверяемый тест."""
+        return self._classify_testability(text) is not None
     
     def _extract_preconditions(self, text: str) -> List[str]:
         """Извлечь предусловия"""
@@ -84,19 +117,24 @@ class TestGenerator:
         
         return preconditions
     
-    def _generate_steps(self, text: str, req_type: str) -> List[str]:
+    def _generate_steps(self, text: str, req_type: str, is_draft: bool = False) -> List[str]:
         """Сгенерировать шаги теста"""
         steps = [
             "Открыть систему",
-            "Перейти к соответствующему разделу",
+            "Подготовить данные, соответствующие требованию",
             "Выполнить действие согласно требованию",
-            "Проверить результат"
+            "Зафиксировать фактический результат",
         ]
-        
+        if is_draft:
+            steps.append("Сформулировать измеримый критерий приёмки и согласовать его до тестирования")
+        else:
+            steps.append("Сравнить фактический результат с измеримым критерием из требования")
         return steps
     
-    def _generate_expected_result(self, text: str, req_type: str) -> str:
+    def _generate_expected_result(self, text: str, req_type: str, is_draft: bool = False) -> str:
         """Сгенерировать ожидаемый результат"""
+        if is_draft:
+            return "Поведение соответствует требованию; измеримый критерий приёмки нужно уточнить в ТЗ"
         if req_type == "functional":
             return "Система выполняет требование корректно"
         elif req_type == "performance":

@@ -1,5 +1,5 @@
 from fastapi.staticfiles import StaticFiles
-from fastapi import FastAPI, UploadFile, File, HTTPException, Form, Body
+from fastapi import BackgroundTasks, FastAPI, UploadFile, File, HTTPException, Form, Body
 from fastapi.responses import FileResponse, StreamingResponse, Response, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -210,6 +210,26 @@ UPLOAD_CHUNK_BYTES = 1024 * 1024
 ALLOWED_UPLOAD_EXTENSIONS = {".pdf", ".docx", ".txt"}
 
 
+def validate_upload_signature(path: str, suffix: str) -> None:
+    """Reject files whose content does not match the declared extension (400, not 500)."""
+    with open(path, "rb") as fh:
+        head = fh.read(8192)
+    if suffix == ".docx" and not head.startswith(b"PK\x03\x04"):
+        raise HTTPException(status_code=400, detail="Файл с расширением .docx не является валидным DOCX-документом (ожидается ZIP-архив). Пересохраните документ в Word или загрузите настоящий .docx.")
+    if suffix == ".pdf" and not head.startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="Файл с расширением .pdf не является валидным PDF-документом.")
+    if suffix == ".txt":
+        if b"\x00" in head:
+            raise HTTPException(status_code=400, detail="Файл с расширением .txt содержит бинарные данные.")
+        try:
+            head.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            try:
+                head.decode("cp1251")
+            except UnicodeDecodeError as exc:
+                raise HTTPException(status_code=400, detail="Не удалось прочитать текстовый файл ни в UTF-8, ни в Windows-1251.") from exc
+
+
 async def save_upload_to_temp(file: UploadFile) -> str:
     filename = file.filename or "document.txt"
     suffix = Path(filename).suffix.lower()
@@ -227,6 +247,7 @@ async def save_upload_to_temp(file: UploadFile) -> str:
                 if total_size > MAX_UPLOAD_BYTES:
                     raise HTTPException(status_code=413, detail="File is too large. Maximum size is 25 MB.")
                 tmp.write(chunk)
+        validate_upload_signature(tmp_path, suffix)
         return tmp_path
     except Exception:
         if tmp_path and os.path.exists(tmp_path):
@@ -234,7 +255,7 @@ async def save_upload_to_temp(file: UploadFile) -> str:
         raise
 
 
-app = FastAPI(title="AI Auditor API", version="1.0.0")
+app = FastAPI(title="AI Auditor API", version=get_app_version().get("version", "1.0.0"))
 
 # Монтируем статику
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
@@ -271,10 +292,44 @@ def init_db():
         quality_score REAL,
         issues_count INTEGER,
         check_type TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        issues_json TEXT
     )""")
+    # Миграция существующих БД: issues_json может отсутствовать
+    columns = {row[1] for row in cursor.execute("PRAGMA table_info(checks)").fetchall()}
+    if "issues_json" not in columns:
+        cursor.execute("ALTER TABLE checks ADD COLUMN issues_json TEXT")
     conn.commit()
     conn.close()
+
+
+def severity_counts(issues) -> Dict[str, int]:
+    """Единые счётчики severity: critical / warning / info."""
+    counts = {"critical_count": 0, "warning_count": 0, "info_count": 0}
+    aliases = {"error": "critical", "warn": "warning"}
+    for issue in issues or []:
+        severity = str(issue.get("severity", "info")).lower()
+        severity = aliases.get(severity, severity)
+        key = severity + "_count"
+        if key not in counts:
+            key = "info_count"
+        counts[key] += 1
+    return counts
+
+
+def save_check(file_name, quality_score, issues, check_type) -> None:
+    """Сохранить проверку в историю вместе с полным списком замечаний."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO checks (file_name, quality_score, issues_count, check_type, issues_json) VALUES (?, ?, ?, ?, ?)",
+            (file_name, quality_score, len(issues or []), check_type, json.dumps(issues or [], ensure_ascii=False)),
+        )
+        conn.commit()
+        conn.close()
+    except Exception as exc:  # история не должна ронять анализ
+        print(f"[HISTORY] Failed to save check: {exc}")
 
 init_db()
 
@@ -403,19 +458,14 @@ async def analyze_document(file: UploadFile = File(...)):
         analyzer = AIAnalyzer()
         analysis = analyzer.analyze(text)
         
-        conn = sqlite3.connect(DB_PATH)
-        cursor = conn.cursor()
-        cursor.execute(
-            "INSERT INTO checks (file_name, quality_score, issues_count, check_type) VALUES (?, ?, ?, ?)",
-            (file.filename, analysis.get("quality_score", 0), len(analysis.get("issues", [])), "analyze")
-        )
-        conn.commit()
-        conn.close()
-        
+        issues = analysis.get("issues", [])
+        save_check(file.filename, analysis.get("quality_score", 0), issues, "analyze")
+
         return {
             "file_name": file.filename,
             "quality_score": analysis.get("quality_score", 0),
-            "issues": analysis.get("issues", []),
+            "issues": issues,
+            **severity_counts(issues),
             "stats": analysis.get("stats", {})
         }
     except HTTPException:
@@ -443,22 +493,19 @@ async def check_gost(file: UploadFile = File(...), gost_type: str = "19.201"):
         
         result = check_compliance(text, gost_type)
         
-        conn = sqlite3.connect(DB_PATH)
-        cursor = conn.cursor()
-        cursor.execute(
-            "INSERT INTO checks (file_name, quality_score, issues_count, check_type) VALUES (?, ?, ?, ?)",
-            (file.filename, result.get("compliance_score", 0), len(result.get("issues", [])), "gost")
-        )
-        conn.commit()
-        conn.close()
-        
+        gost_issues = result.get("issues", [])
+        # В истории храним оценку в единой шкале 0-10 (compliance_score в ответе — 0-100)
+        save_check(file.filename, round(result.get("compliance_score", 0) / 10, 2), gost_issues, "gost")
+
         return {
             "file_name": file.filename,
             "gost_type": gost_type,
             "compliance_score": result.get("compliance_score", 0),
             "found_sections": result.get("found_sections", 0),
             "missing_sections": result.get("missing_sections", 0),
-            "issues": result.get("issues", [])
+            "missing_items": result.get("missing_items", 0),
+            "issues": gost_issues,
+            **severity_counts(gost_issues),
         }
     except HTTPException:
         raise
@@ -547,20 +594,79 @@ async def get_history():
     try:
         conn = sqlite3.connect(DB_PATH)
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM checks ORDER BY created_at DESC LIMIT 50")
+        cursor.execute(
+            "SELECT id, file_name, quality_score, issues_count, check_type, created_at, issues_json "
+            "FROM checks ORDER BY created_at DESC, id DESC LIMIT 50"
+        )
         rows = cursor.fetchall()
         conn.close()
-        
-        history = [{"id": r[0], "file_name": r[1], "quality_score": r[2],
-                   "total_issues": r[3], "check_type": r[4], "created_at": r[5]} for r in rows]
+
+        history = []
+        for r in rows:
+            try:
+                issues = json.loads(r[6]) if r[6] else []
+            except (TypeError, json.JSONDecodeError):
+                issues = []
+            history.append({
+                "id": r[0], "file_name": r[1], "quality_score": r[2],
+                "total_issues": r[3], "check_type": r[4], "created_at": r[5],
+                "issues": issues, **severity_counts(issues),
+            })
         return history
     except Exception as e:
         print(f"[HISTORY] Error: {e}")
         return []
 
 
+@app.get("/api/history/export/excel")
+async def export_history_excel():
+    """Экспорт истории проверок в XLSX (нужен openpyxl, см. requirements.txt)."""
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font
+        from openpyxl.utils import get_column_letter
+    except ImportError:
+        raise HTTPException(status_code=503, detail="Экспорт в Excel недоступен: установите openpyxl (pip install openpyxl).")
+
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, file_name, quality_score, issues_count, check_type, created_at, issues_json "
+        "FROM checks ORDER BY created_at DESC, id DESC LIMIT 1000"
+    )
+    rows = cursor.fetchall()
+    conn.close()
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "История проверок"
+    headers = ["ID", "Файл", "Оценка (0-10)", "Всего замечаний", "Critical", "Warning", "Info", "Тип проверки", "Дата"]
+    sheet.append(headers)
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+    for r in rows:
+        try:
+            issues = json.loads(r[6]) if r[6] else []
+        except (TypeError, json.JSONDecodeError):
+            issues = []
+        counts = severity_counts(issues)
+        sheet.append([r[0], r[1], r[2], r[3], counts["critical_count"], counts["warning_count"], counts["info_count"], r[4], r[5]])
+    for column in sheet.columns:
+        sheet.column_dimensions[get_column_letter(column[0].column)].width = max(12, min(50, max(len(str(c.value or "")) for c in column) + 2))
+    sheet.freeze_panes = "A2"
+
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    buffer.seek(0)
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="ai_auditor_history.xlsx"'},
+    )
+
+
 @app.post("/api/generate-fixed")
-async def generate_fixed_document(file: UploadFile = File(...), issues_json: str = Form("")):
+async def generate_fixed_document(background_tasks: BackgroundTasks, file: UploadFile = File(...), issues_json: str = Form("")):
     print(f"[FIXED] Generating fixed document for: {file.filename}")
     tmp_path = None
     try:
@@ -598,8 +704,9 @@ async def generate_fixed_document(file: UploadFile = File(...), issues_json: str
         output_path = export_dir / f"fixed_{base_name}.docx"
         generator = SmartFixedDocumentGenerator()
         generator.generate(original_text, improvements, str(output_path))
-        
-        return FileResponse(output_path, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=output_path.name)
+
+        background_tasks.add_task(remove_files, str(output_path))
+        return FileResponse(output_path, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=output_path.name, background=background_tasks)
     except HTTPException:
         raise
     except DocumentParseError as e:
@@ -614,7 +721,7 @@ async def generate_fixed_document(file: UploadFile = File(...), issues_json: str
 
 
 @app.post("/api/deliverables/corrected-docx")
-async def generate_corrected_docx(file: UploadFile = File(...), analysis_json: str = Form("")):
+async def generate_corrected_docx(background_tasks: BackgroundTasks, file: UploadFile = File(...), analysis_json: str = Form("")):
     print(f"[DELIVERABLES] Generating corrected DOCX for: {file.filename}")
     tmp_path = None
     try:
@@ -633,10 +740,12 @@ async def generate_corrected_docx(file: UploadFile = File(...), analysis_json: s
         output_path = export_dir / f"{base_name}_corrected_ai_auditor.docx"
         deliverables_generator.build_corrected_docx(original_text, analysis, output_path)
 
+        background_tasks.add_task(remove_files, str(output_path))
         return FileResponse(
             output_path,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             filename=output_path.name,
+            background=background_tasks,
         )
     except HTTPException:
         raise
@@ -651,7 +760,7 @@ async def generate_corrected_docx(file: UploadFile = File(...), analysis_json: s
 
 
 @app.post("/api/deliverables/package")
-async def generate_deliverables_package(file: UploadFile = File(...), analysis_json: str = Form("")):
+async def generate_deliverables_package(background_tasks: BackgroundTasks, file: UploadFile = File(...), analysis_json: str = Form("")):
     print(f"[DELIVERABLES] Generating ZIP package for: {file.filename}")
     tmp_path = None
     try:
@@ -670,7 +779,8 @@ async def generate_deliverables_package(file: UploadFile = File(...), analysis_j
         output_path = export_dir / f"{base_name}_ai_auditor_package.zip"
         deliverables_generator.build_package(original_text, analysis, output_path)
 
-        return FileResponse(output_path, media_type="application/zip", filename=output_path.name)
+        background_tasks.add_task(remove_files, str(output_path))
+        return FileResponse(output_path, media_type="application/zip", filename=output_path.name, background=background_tasks)
     except HTTPException:
         raise
     except DocumentParseError as e:
@@ -683,7 +793,7 @@ async def generate_deliverables_package(file: UploadFile = File(...), analysis_j
             os.unlink(tmp_path)
 
 @app.post('/api/export-pdf')
-async def export_pdf(file: UploadFile = File(...)):
+async def export_pdf(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
     print(f"[EXPORT] Generating PDF for: {file.filename}")
     tmp_path = None
     try:
@@ -709,8 +819,9 @@ async def export_pdf(file: UploadFile = File(...)):
         output_path = export_dir / f"report_{base_name}.pdf"
         generator = PDFReportGenerator()
         generator.generate(report, str(output_path))
-        
-        return FileResponse(output_path, media_type="application/pdf", filename=output_path.name)
+
+        background_tasks.add_task(remove_files, str(output_path))
+        return FileResponse(output_path, media_type="application/pdf", filename=output_path.name, background=background_tasks)
     except HTTPException:
         raise
     except DocumentParseError as e:
@@ -912,6 +1023,31 @@ async def use_template(template_id: str):
         print(f"[TEMPLATES] Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+_HEADING_NUMBER_RE = re.compile(r"^\d+(?:\.\d+)*\.?\s+\S")
+_REQUIREMENT_WORDS_RE = re.compile(
+    r"должен|должна|должно|должны|обязан|обеспечива|осуществля|предназначен|не менее|не более",
+    re.IGNORECASE,
+)
+
+
+def is_section_heading(text: str) -> bool:
+    """Заголовок раздела — не требование: нумерованный заголовок без глагола требования
+    или короткое название документа капсом. Предложения-требования не отсекаются."""
+    stripped = text.strip()
+    if len(stripped) > 90:
+        return False
+    if stripped.isupper() and len(stripped.split()) <= 8 and not stripped[0].isdigit():
+        return True
+    if _HEADING_NUMBER_RE.match(stripped) and not _REQUIREMENT_WORDS_RE.search(stripped):
+        # Нумерованное предложение-требование обычно заканчивается точкой
+        if not stripped.endswith("."):
+            return True
+        # Короткая нумерованная строка с точкой, но без сказуемого-требования — тоже заголовок
+        if len(stripped.split()) <= 6:
+            return True
+    return False
+
+
 @app.post("/api/analysis/full_from_file")
 async def full_analysis_from_file(file: UploadFile = File(...)):
     print(f"[ANALYSIS] File: {file.filename}")
@@ -926,10 +1062,10 @@ async def full_analysis_from_file(file: UploadFile = File(...)):
         paragraphs = doc_data.get("paragraphs") or [line.strip() for line in text.splitlines() if line.strip()]
 
         requirements = []
-        for index, paragraph in enumerate(paragraphs, 1):
-            if len(paragraph) >= 20:
+        for paragraph in paragraphs:
+            if len(paragraph) >= 20 and not is_section_heading(paragraph):
                 requirements.append({
-                    "id": f"REQ_{index}",
+                    "id": f"REQ_{len(requirements) + 1}",
                     "text": paragraph,
                     "section": doc_data.get("file_name", file.filename or "File"),
                 })
@@ -943,6 +1079,9 @@ async def full_analysis_from_file(file: UploadFile = File(...)):
         risks = RiskAnalyzer().analyze_risks(requirements)
         quality = AIAnalyzer().analyze(text)
 
+        findings = quality.get("issues", [])
+        save_check(file.filename, quality.get("quality_score", 0), findings, "full")
+
         return {
             "file_name": file.filename,
             "requirements": requirements,
@@ -951,7 +1090,8 @@ async def full_analysis_from_file(file: UploadFile = File(...)):
             "risks": risks,
             "audit": {
                 "quality_score": quality.get("quality_score", 0),
-                "findings": quality.get("issues", []),
+                "findings": findings,
+                **severity_counts(findings),
                 "stats": quality.get("stats", {}),
             },
             "summary": {

@@ -8,6 +8,7 @@ backend_dir = project_root / "python_backend"
 datas = [
     (str(backend_dir / "static"), "static"),
     (str(backend_dir / "templates"), "templates"),
+    (str(backend_dir / "fonts"), "fonts"),
     (str(project_root / "version.json"), "."),
     (str(project_root / "legal"), "legal"),
 ]
@@ -30,7 +31,7 @@ hiddenimports = [
     "docx",
     "pdfplumber",
     "pypdfium2",
-    "PyPDF2",
+    "openpyxl",
     "reportlab",
     "requests",
     "auditor.parser",

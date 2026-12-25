@@ -6,7 +6,6 @@
 from pathlib import Path
 from typing import Dict, List
 import docx
-import PyPDF2
 import pdfplumber
 import os
 import shutil
@@ -46,14 +45,28 @@ class DocumentParser:
             raise ValueError(f"Неподдерживаемый формат: {file_type}")
     
     def _parse_docx(self, file_path: Path) -> Dict:
-        """Парсинг Word документа"""
+        """Парсинг Word документа (абзацы + таблицы)"""
         print("  📄 Парсинг DOCX...")
-        doc = docx.Document(file_path)
-        
+        try:
+            doc = docx.Document(file_path)
+        except Exception as exc:
+            raise DocumentParseError(
+                "Не удалось прочитать DOCX-документ. Возможно, файл повреждён или не является настоящим .docx.",
+                "invalid_docx",
+            ) from exc
+
         paragraphs = []
         for para in doc.paragraphs:
             if para.text.strip():
                 paragraphs.append(para.text.strip())
+
+        # Таблицы: требования в ТЗ часто оформлены таблицей — не теряем их молча
+        for table in doc.tables:
+            for row in table.rows:
+                cells = [cell.text.strip().replace("\n", " ") for cell in row.cells]
+                cells = [cell for cell in cells if cell]
+                if cells:
+                    paragraphs.append(" | ".join(cells))
         
         full_text = '\n\n'.join(paragraphs)
         self._ensure_text(full_text, "docx")
@@ -181,8 +194,11 @@ class DocumentParser:
         """Парсинг текстового файла"""
         print("  📄 Парсинг TXT...")
         
-        with open(file_path, 'r', encoding='utf-8') as f:
-            text = f.read()
+        raw = file_path.read_bytes()
+        try:
+            text = raw.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            text = raw.decode('cp1251')  # частый случай для старых русских .txt
          
         paragraphs = [p.strip() for p in text.split('\n') if p.strip()]
         self._ensure_text(text, "txt")
